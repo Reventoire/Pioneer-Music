@@ -1,156 +1,253 @@
 <div align="center">
 
-<br/>
-<br/>
-
-<img src="Logo.png" alt="BitChord app icon" width="200" />
-
-# BitChord
-
-### Aesthetic YouTube Music Client
+<img src="docs/brand/readme/hero-banner.svg" alt="Pioneer Music — AMOLED Dither Audio Engine" width="100%" />
 
 <br/>
+<br/>
 
-[![Latest release](https://img.shields.io/github/v/release/kushagrasinghx/BitChord?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/releases)
-[![License](https://img.shields.io/github/license/kushagrasinghx/BitChord?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/blob/main/LICENSE)
-[![Downloads](https://img.shields.io/github/downloads/kushagrasinghx/BitChord/total?style=for-the-badge&labelColor=0d1117)](https://github.com/kushagrasinghx/BitChord/releases)
-[![Listening now](https://api.bitchord.kushagrasingh.in/api/stats/live/badge.svg)](https://api.bitchord.kushagrasingh.in/api/stats/live)
+![Platform](https://img.shields.io/badge/ANDROID-API%2034%2B-000000?style=for-the-badge&labelColor=111111&color=F2F2EE&logo=android&logoColor=000000)
+![Refresh](https://img.shields.io/badge/DISPLAY-165HZ%20PACE-000000?style=for-the-badge&labelColor=111111&color=00F5FF)
+![Shaders](https://img.shields.io/badge/SHADERS-AGSL%20DITHER-000000?style=for-the-badge&labelColor=111111&color=C6FF00)
+![Audio](https://img.shields.io/badge/DAC-BIT--PERFECT%20USB-000000?style=for-the-badge&labelColor=111111&color=FFB648)
+![License](https://img.shields.io/badge/LICENSE-GPLv3-000000?style=for-the-badge&labelColor=111111&color=FFFFFF)
 
 <br/>
 
-[**Download**](#download) · [**Features**](#features) · [**Contributing**](#contributing) · [**Support**](#support) · [**Disclaimer**](#disclaimer)
-
-<br/>
-
-<a href="https://fmhy.net/mobile#youtube-music" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/available/fmhy/cozy.svg" alt="Featured on FMHY" height="55"/></a>
-<a href="https://trendshift.io/repositories/177639?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-177639" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/177639" alt="kushagrasinghx%2FBitChord | Trendshift" width="250" height="55"/></a>
+[**`[ INTERFACE ]`**](#interface) · [**`[ SHADERS ]`**](#shaders) · [**`[ AUDIO & DSP ]`**](#audio) · [**`[ ARCHITECTURE ]`**](#architecture) · [**`[ BUILD ]`**](#build) · [**`[ CREDITS ]`**](#credits) · [**`[ LEGAL ]`**](#legal)
 
 </div>
 
-> [!IMPORTANT]
-> BitChord is not affiliated with, endorsed by, or connected to YouTube or Google in any way. Use it at your own discretion.
+<br/>
 
----
+> [!NOTE]
+> **Pioneer-Music** is an independent, GPLv3-licensed Android music client that fuses **INK-Music's** pure `#000000` AMOLED ordered-dither aesthetic, GPU AGSL shaders, and rotary clickwheel controls with **BitChord's** Media3/ExoPlayer engine, YouTube Music backend, pluggable addon sources, and 12-provider synced lyrics. It is not affiliated with or endorsed by Google LLC or YouTube.
+
+<br/>
+
+<img src="docs/brand/readme/dither-divider.svg" alt="Dither divider" width="100%" />
 
 <div align="center">
-
-<img src="Banner.png" alt="BitChord banner" width="100%" />
-
-<h1><a id="features"></a>Features</h1>
+<h2><a id="interface"></a><code>01 // LIVE INTERFACE</code></h2>
+<p><sub>Pure <code>#000000</code> OLED surfaces · zero blur · Space Grotesk typography · Bayer 4×4 stipple controls</sub></p>
 
 <table>
   <tr>
-    <td width="50%" valign="top">
-
-#### Playback
-- **Search, browse and play** anything available on YouTube Music.
-- **Hi-Res lossless audio** — FLAC/ALAC from a configured module source, with YouTube Music as fallback.
-- **Gapless playback with true crossfade**, adjustable 0–12s.
-- **Automix [Beta]** — DJ-style transitions with beat-matching and tempo-stretching.
-- **Offline downloads** — save tracks with embedded metadata.
-- **Local music library** integration.
-- **Background playback** via a proper foreground media session.
-- **Apple-like lyrics animation** — credit to [binimum](https://github.com/binimum/am-lyrics).
-
-#### Connectivity & Accounts
-- **Sign in with your Google account** for personalized content.
-- **Spotify integration** — connect your account to play your playlists and Liked Songs.
-- **Discord Rich Presence** — in-app login, live track/artist/album and progress.
-- **Scrobbling** to Last.fm and ListenBrainz.
-- **Pluggable sources** — add, edit, test and health-check module sources.
-
+    <td align="center" width="25%">
+      <img src="docs/brand/screenshots/home.png" alt="Pioneer Home Screen" width="100%" /><br/>
+      <sub><code>01 // PIONEER HOME</code></sub>
     </td>
-    <td width="50%" valign="top">
-
-#### Experience
-- **Animated album canvas** — motion artwork on the now-playing screen.
-- **Word-synced lyrics** — word/syllable-level highlighting from multiple sources.
-- **Lyrics providers** — credit to [lrc.red](https://lrc.red), [BiniLyrics](https://github.com/binimum), [BetterLyrics](https://github.com/better-lyrics/better-lyrics), [PaxSenix](https://lyrics.paxsenix.org), [LyricsPlus](https://github.com/ibratabian17/YouLyPlus), [SimpMusic](https://github.com/maxrave-dev/SimpMusic), [Unison](https://unison.boidu.dev), [Megalobiz](https://www.megalobiz.com), [KuGou](https://www.kugou.com), [LRCLIB](https://lrclib.net), [Musixmatch](https://www.musixmatch.com) and [Genius](https://genius.com).
-- **Dynamic, artwork-driven theming** — Material palette extracted from album art.
-- **Frosted-glass UI** — Telegram-style translucent bars via Haze, Material 3 theming.
-
-#### Controls & Tweaks
-- **Per-network audio quality** — separate quality ceilings for Wi-Fi and mobile data.
-- **Playback speed control** (0.5×–2.0×) and **skip silence**.
-- **Sleep timer** — fixed presets or "stop after this track".
-- **System equalizer** integration.
-- **Bit-perfect USB exclusive output** — sends lossless tracks to a USB DAC unchanged, at each track's own rate and bit depth. Thanks to [Mornye](https://github.com/mornyeapp/Mornye) for the reference.
-- **Stats for nerds** — codec, bit depth, sample rate, and more on the now-playing screen.
-
+    <td align="center" width="25%">
+      <img src="docs/brand/screenshots/discover.png" alt="Discover Hub" width="100%" /><br/>
+      <sub><code>02 // DISCOVER HUB</code></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/brand/screenshots/equalizer.png" alt="Equalizer and AutoEQ" width="100%" /><br/>
+      <sub><code>03 // EQUALIZER + AUTOEQ</code></sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/brand/screenshots/shader-studio.png" alt="INK Shader Studio" width="100%" /><br/>
+      <sub><code>04 // INK SHADER STUDIO</code></sub>
     </td>
   </tr>
 </table>
 
 </div>
 
----
+<br/>
+
+<img src="docs/brand/readme/dither-divider.svg" alt="Dither divider" width="100%" />
 
 <div align="center">
-
-<h1><a id="download"></a>Download</h1>
-
-<a href="https://github.com/kushagrasinghx/BitChord/releases" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/supported/android/cozy.svg" alt="Download for Android" height="55"/></a>
-
-Grab the latest signed APK from the [Releases](https://github.com/kushagrasinghx/BitChord/releases) page. Sideloading requires enabling "Install unknown apps" for whichever app you download it with.
-
-
+<h2><a id="shaders"></a><code>02 // VISUAL SYSTEM &amp; CAPABILITY MATRIX</code></h2>
 </div>
 
----
+<table>
+  <tr>
+    <td width="50%" valign="top">
 
-<div align="center">
+### `01 // AGSL DITHER & SHADER STUDIO`
+- **6 Real-Time GPU Modes:** Ordered **Bayer** (`2×2`, `4×4`, `8×8`), **Halftone Dot** (`Circle` / `Diamond`), **Hybrid** blend, **CRT Scanline** (phosphor triad + scanline raster), **Blue-Noise Grain** (interleaved gradient noise), and **Y2K Chrome**.
+- **GPU Reveal Transitions:** `Top-Left Fill`, `Whirlpool`, `CRT Raster`, and `Radial Dissolve` animated via cached `RuntimeShader` uniforms (`0.0 → 1.0`).
+- **Dynamic Art + Material Matching:** Preserves **100% of original artwork colors** on album art while applying HSL tonal Material 3 color matching across UI chrome and controls.
+- **Custom Presets & Studio Tuning:** Save, apply, and manage user presets alongside live `uDotScale`, `uContrast`, `uThreshold`, `uIntensity`, and optional audio-reactive pulse controls.
 
-<h1><a id="contributing"></a>Contributing</h1>
+    </td>
+    <td width="50%" valign="top">
 
-We welcome contributions to BitChord! Please review our [Contributing Guide](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md) before submitting a Pull Request.
+### `02 // AMOLED STIPPLE UI & FIVE-LOOKS PLAYER`
+- **Zero-Blur OLED Architecture:** Pure `#000000` AMOLED surfaces across dark mode with global **`UiShapeStyle`** geometry (`Soft`, `Squircle`, `Square`) and **Space Grotesk** (`Normal` & `Bold`) typography.
+- **Stipple Ordered-Dither Controls:** Custom Bayer 4×4 switches, sliders, search pills, segmented controls, and solid-face buttons with crisp `1.5dp` borders and offset dithered drop-shadows.
+- **Five-Looks Player & Clickwheel:** Switch between `Ink Minimal`, `Artwork Focus`, `Stipple Dither`, `Clickwheel` (rotary scrubber with haptic tick detents + floating timestamp pill), and `Signal Studio`.
+- **Gesture-Driven Shell:** Horizontal swipe shell (`Home ↔ Discover ↔ Library`), 4-row vertical `1:1` pinned + For You Home grid, inline mini-player, and animated `DitherScrambleText`.
 
-[**Contributing Guide**](CONTRIBUTING.md) · [**Code of Conduct**](CODE_OF_CONDUCT.md) · [**Maintainers**](MAINTAINERS.md) · [**Additional Docs**](ADDITIONAL.md)
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
 
-### Thanks to all contributors ❤
+### <a id="audio"></a><code>03 // AUDIOPHILE DSP &amp; CONTEXT PROFILES</code>
+- **Signal Path Modal:** Tap the player badge (or `SIGNAL PATH →` in Signal Studio) to inspect active stream codec, sample rate, bit depth, bitrate, EQ state, and Android mixer / USB DAC routing.
+- **Bit-Perfect USB Exclusive Output:** Passes lossless PCM streams directly to external USB DACs at native sample rate and bit depth.
+- **Equalizer & AutoEQ `.txt` Importer:** Built-in dynamic Tone Pad + 7-band graphic EQ (`60 Hz – 14 kHz`), curated targets (`Harman Over-Ear`, `Harman In-Ear`, `Studio Flat`, `Bass Boost`, `Vocal Clarity`, `Late Night`), and an in-app importer for **AutoEQ `GraphicEQ` & `ParametricEQ` `.txt`** files.
+- **Context Profiles & Pre-Warming:** Bind Bluetooth devices, wired headsets, or USB DACs to playlists/EQ presets for automatic profile switching and WorkManager `CacheDataSource` track + artwork pre-warming.
 
-<a href="https://github.com/kushagrasinghx/BitChord/graphs/contributors">
-  <img src="https://raw.githubusercontent.com/kushagrasinghx/BitChord/contributors/contributors.svg" />
-</a>
+    </td>
+    <td width="50%" valign="top">
 
-</div>
+### `04 // UNIFIED STREAMING, LYRICS & ECOSYSTEM`
+- **Unified YTM + Addons:** `TrackStreamResolver` normalizes YouTube Music alongside pluggable third-party addon sources with prioritized lossless failover and per-addon health diagnostic badges.
+- **Gapless, Crossfade & AutoMix:** Gapless playback, adjustable `0–12s` crossfade, tempo-matched AutoMix transitions, skip silence, playback speed (`0.5×–2.0×`), and sleep timer.
+- **12-Provider Word-Synced Lyrics:** Syllable/word-level synced lyrics sourced across `lrc.red`, `BiniLyrics`, `BetterLyrics`, `PaxSenix`, `LyricsPlus`, `SimpMusic`, `Unison`, `Megalobiz`, `KuGou`, `LRCLIB`, `Musixmatch`, and `Genius`.
+- **Accounts & Sync:** Google / YTM channel switching, Spotify library & playlist import, local folder scanning, offline downloads with embedded metadata, Discord Rich Presence, Last.fm / ListenBrainz scrobbling, Listen Together sync parties, and Google Drive backup.
 
----
-
-<div align="center">
-
-<h1><a id="support"></a>Support</h1>
-
-BitChord is free and always will be — if it's earned a spot in your rotation, you can chip in here:
-
-<a href="https://ko-fi.com/kushagrasinghx" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/donate/kofi-singular-alt/cozy.svg" alt="Support me on Ko-fi" height="55"/></a>
-<a href="https://paypal.me/kuxhagrasingh" target="_blank" rel="noopener noreferrer"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/donate/paypal-plural/cozy.svg" alt="Support us on PayPal" height="55"/></a>
+    </td>
+  </tr>
+</table>
 
 <br/>
-<img src="upi_support.jpg" alt="UPI Support" width="250" />
-
-</div>
-
----
 
 <div align="center">
-
-<h1><a id="disclaimer"></a>Disclaimer & Legal Notice</h1>
-
-BitChord is an independent, community-driven third-party audio player and client. It is **not** associated with Google LLC, YouTube Music, Deezer, Telegram, or any of their parent companies.
-
-* **No Media Hosting:** BitChord does not host, upload, or store copyrighted music files. It operates strictly as an interface to scan local device storage or stream media directly from public, public-facing, or user-authenticated APIs.
-* **Fair Use & API Usage:** This software is created solely for personal research, educational, and fair-use purposes. The user is entirely responsible for ensuring their usage aligns with their local copyright laws and YouTube Terms of Service.
-* **No Ad-Blocking Guarantee:** While BitChord focuses on providing a clean listening environment, it does not guarantee permanent bypasses or modifications to commercial third-party platform conditions.
-* **Copyleft:** BitChord is free software under the GPLv3. The license does not let anyone forbid others from selling or redistributing copies, but any distribution must come with the Corresponding Source under the same license.
-
+<img src="docs/brand/readme/palette-strip.svg" alt="Pioneer Music Duotone and Y2K Palettes" width="100%" />
 </div>
 
----
+<br/>
+
+<img src="docs/brand/readme/dither-divider.svg" alt="Dither divider" width="100%" />
 
 <div align="center">
+<h2><a id="architecture"></a><code>03 // ARCHITECTURE &amp; MODULE GRAPH</code></h2>
+</div>
 
-<h1><a id="license"></a>License</h1>
+```mermaid
+flowchart LR
+    subgraph APP[":app · Android Client (API 34+)"]
+        SHELL["Swipe Shell & Pinned Home<br/>CornerNavigationBubbles · Space Grotesk"]
+        SHADERS["AGSL Shader Pipeline<br/>InkAgslShaders · InkShaderStudioScreen"]
+        CTX["Context Profiles & Pre-Warming<br/>AudioContextMonitor · ContextPrewarmWorker"]
+        DSP["Audio & DSP Graph<br/>Media3/ExoPlayer · USB DAC · AutoEQ"]
+    end
 
-This project is licensed under the **GNU General Public License v3.0 (GPLv3)**. See the [LICENSE](LICENSE) file for details.
+    subgraph SHARED_UI[":sharedUi · Pure Compose UI"]
+        THEME["DuotoneTheme & Material Matching<br/>LocalDuotoneTheme · UiShapeStyle"]
+        PLAYER["Five-Looks Now Playing<br/>InkLooksAndWheel · SignalPathSheet · Stipple"]
+    end
+
+    subgraph SHARED[":shared · Domain & Providers"]
+        STREAM["TrackStreamResolver<br/>InnerTube + Pluggable Addons"]
+        LYRICS["12-Provider Synced Lyrics<br/>Cache · Translation · Scrobbling"]
+    end
+
+    SHELL --> THEME
+    SHADERS --> PLAYER
+    CTX --> STREAM
+    DSP --> PLAYER
+    PLAYER --> THEME
+    APP --> STREAM
+    STREAM --> LYRICS
+```
+
+See [docs/PIONEER_MUSIC_BLUEPRINT.md](docs/PIONEER_MUSIC_BLUEPRINT.md) for detailed design invariants and gesture arbitration rules.
+
+<br/>
+
+<img src="docs/brand/readme/dither-divider.svg" alt="Dither divider" width="100%" />
+
+<div align="center">
+<h2><a id="build"></a><code>04 // BUILD, TEST &amp; CONFIGURATION</code></h2>
+</div>
+
+### Requirements
+- **JDK:** 17
+- **Android SDK:** `compileSdk 37` / `targetSdk 36` (`minSdk 26`; **Android 13 / API 33+** required for GPU AGSL `RuntimeShader`, **Android 14 / API 34+** recommended)
+
+### Build APKs (Phone-Only)
+Pass `-Pbitchord.bundleWear=false` when building the mobile APK without bundling Wear OS assets:
+
+```powershell
+# PowerShell (Windows) — Recommended R8-optimized Benchmark APK (arm64-v8a / universal)
+.\gradlew :app:assembleDevBenchmark "-Pbitchord.bundleWear=false"
+
+# Debug APK
+.\gradlew :app:assembleDevDebug "-Pbitchord.bundleWear=false"
+
+# Unit test verification (:sharedUi + Pioneer suite)
+.\gradlew :sharedUi:jvmTest :app:testDevDebugUnitTest --tests "com.music.bitchord.pioneer.*" "-Pbitchord.bundleWear=false"
+```
+
+```bash
+# macOS / Linux
+./gradlew :app:assembleDevBenchmark -Pbitchord.bundleWear=false
+```
+
+### Optional `local.properties` / Environment Keys
+| Key | Purpose | Default |
+| --- | --- | --- |
+| `UPDATE_RELEASE_API_URL` | Optional GitHub Releases API endpoint for in-app update checks | `""` *(disabled)* |
+| `PIONEER_PROJECT_URL` | Optional repository URL linked from Settings & Discord RPC | `""` *(omitted)* |
+| `LISTEN_TOGETHER_SERVER` | Listen Together sync server base URL | Configured default |
+| `ADDON_AUTH_SERVER` | Addon attestation server URL | Configured default |
+| `LASTFM_API_KEY` / `LASTFM_SECRET` | Local Last.fm API credentials | `""` |
+
+<br/>
+
+<img src="docs/brand/readme/dither-divider.svg" alt="Dither divider" width="100%" />
+
+<div align="center">
+<h2><a id="credits"></a><code>05 // LINEAGE &amp; OPEN-SOURCE CREDITS</code></h2>
+
+<table>
+  <tr>
+    <th>Component</th>
+    <th>Upstream / Reference</th>
+  </tr>
+  <tr>
+    <td><strong>Playback, YTM &amp; Addon Foundation</strong></td>
+    <td><a href="https://github.com/kushagrasinghx/BitChord">BitChord</a></td>
+  </tr>
+  <tr>
+    <td><strong>Pure-Black Dither, Clickwheel &amp; Signal Path Aesthetic</strong></td>
+    <td>INK-Music</td>
+  </tr>
+  <tr>
+    <td><strong>Ordered Bayer Stipple UI Component Patterns</strong></td>
+    <td>Stipple</td>
+  </tr>
+  <tr>
+    <td><strong>Swipe-First Navigation &amp; Physics Reference</strong></td>
+    <td>Mochy Music</td>
+  </tr>
+  <tr>
+    <td><strong>Bit-Perfect USB DAC Passthrough Reference</strong></td>
+    <td><a href="https://github.com/mornyeapp/Mornye">Mornye</a></td>
+  </tr>
+  <tr>
+    <td><strong>Synced Lyrics Animation &amp; Providers</strong></td>
+    <td><a href="https://github.com/binimum/am-lyrics">binimum</a> · lrc.red · BiniLyrics · BetterLyrics · PaxSenix · LyricsPlus · SimpMusic · Unison · Megalobiz · KuGou · LRCLIB · Musixmatch · Genius</td>
+  </tr>
+</table>
+
+<p>
+<a href="CONTRIBUTING.md"><strong>Contributing Guide</strong></a> ·
+<a href="CODE_OF_CONDUCT.md"><strong>Code of Conduct</strong></a> ·
+<a href="MAINTAINERS.md"><strong>Maintainers</strong></a> ·
+<a href="docs/PIONEER_MUSIC_BLUEPRINT.md"><strong>Architecture Blueprint</strong></a>
+</p>
 
 </div>
+
+<br/>
+
+<img src="docs/brand/readme/dither-divider.svg" alt="Dither divider" width="100%" />
+
+<div align="center">
+<h2><a id="legal"></a><code>06 // DISCLAIMER &amp; LICENSE</code></h2>
+
+<p>
+Pioneer-Music is an independent, community-driven third-party audio player and client. It is <strong>not</strong> associated with Google LLC, YouTube Music, Spotify, Discord, or any of their parent companies.
+</p>
+
+</div>
+
+- **No Media Hosting:** Pioneer-Music does not host, upload, or store copyrighted music files. It scans local device storage and streams media directly from public or user-authenticated APIs and user-configured addons.
+- **Fair Use & Compliance:** Provided for personal and educational use. Users are responsible for complying with applicable copyright laws and third-party Terms of Service.
+- **GPLv3 Copyleft License:** Licensed under the **GNU General Public License v3.0 (GPLv3)** — see [LICENSE](LICENSE) for full terms. Any redistribution must include corresponding source code under the same license.

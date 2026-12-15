@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 108" width="1200" height="108" role="img" aria-label="Pioneer Music Y2K Duotone Palette Strip">
+  <rect width="1200" height="108" fill="#000000"/>
+  <rect x="1" y="1" width="1198" height="106" fill="none" stroke="#262629" stroke-width="1.5"/>
+
+  <text x="16" y="22" fill="#8E8E93" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5" font-weight="700" letter-spacing="1.6">DUOTONE &amp; Y2K PALETTES // BAYER 4X4 + MATERIAL DYNAMIC MATCHING</text>
+
+  <!-- 12 palette cells (96px pitch starting x=18, y=34) -->
+  <!-- 1 AMOLED -->
+  <g transform="translate(18, 34)">
+    <rect width="84" height="42" fill="#0A0A0D" stroke="#F2F2EE" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#F2F2EE"/>
+    <rect x="48" y="8" width="8" height="8" fill="#F2F2EE"/><rect x="64" y="8" width="8" height="8" fill="#F2F2EE"/>
+    <rect x="56" y="16" width="8" height="8" fill="#F2F2EE"/><rect x="72" y="16" width="8" height="8" fill="#F2F2EE"/>
+    <rect x="48" y="24" width="8" height="8" fill="#F2F2EE"/><rect x="64" y="24" width="8" height="8" fill="#F2F2EE"/>
+    <text x="42" y="59" text-anchor="middle" fill="#F2F2EE" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">AMOLED</text>
+  </g>
+  <!-- 2 DAYLIGHT -->
+  <g transform="translate(116, 34)">
+    <rect width="84" height="42" fill="#F4F1EA" stroke="#FFFFFF" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#141418"/>
+    <rect x="48" y="8" width="8" height="8" fill="#141418"/><rect x="64" y="8" width="8" height="8" fill="#141418"/>
+    <rect x="56" y="16" width="8" height="8" fill="#141418"/><rect x="72" y="16" width="8" height="8" fill="#141418"/>
+    <rect x="48" y="24" width="8" height="8" fill="#141418"/><rect x="64" y="24" width="8" height="8" fill="#141418"/>
+    <text x="42" y="59" text-anchor="middle" fill="#E0E0E6" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">DAYLIGHT</text>
+  </g>
+  <!-- 3 PHOSPHOR -->
+  <g transform="translate(214, 34)">
+    <rect width="84" height="42" fill="#05140B" stroke="#5CF28B" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#5CF28B"/>
+    <rect x="48" y="8" width="8" height="8" fill="#5CF28B"/><rect x="64" y="8" width="8" height="8" fill="#5CF28B"/>
+    <rect x="56" y="16" width="8" height="8" fill="#5CF28B"/><rect x="72" y="16" width="8" height="8" fill="#5CF28B"/>
+    <rect x="48" y="24" width="8" height="8" fill="#5CF28B"/><rect x="64" y="24" width="8" height="8" fill="#5CF28B"/>
+    <text x="42" y="59" text-anchor="middle" fill="#5CF28B" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">PHOSPHOR</text>
+  </g>
+  <!-- 4 AMBER -->
+  <g transform="translate(312, 34)">
+    <rect width="84" height="42" fill="#180E05" stroke="#FFB648" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#FFB648"/>
+    <rect x="48" y="8" width="8" height="8" fill="#FFB648"/><rect x="64" y="8" width="8" height="8" fill="#FFB648"/>
+    <rect x="56" y="16" width="8" height="8" fill="#FFB648"/><rect x="72" y="16" width="8" height="8" fill="#FFB648"/>
+    <rect x="48" y="24" width="8" height="8" fill="#FFB648"/><rect x="64" y="24" width="8" height="8" fill="#FFB648"/>
+    <text x="42" y="59" text-anchor="middle" fill="#FFB648" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">AMBER</text>
+  </g>
+  <!-- 5 COBALT -->
+  <g transform="translate(410, 34)">
+    <rect width="84" height="42" fill="#070F24" stroke="#5E9EFF" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#5E9EFF"/>
+    <rect x="48" y="8" width="8" height="8" fill="#5E9EFF"/><rect x="64" y="8" width="8" height="8" fill="#5E9EFF"/>
+    <rect x="56" y="16" width="8" height="8" fill="#5E9EFF"/><rect x="72" y="16" width="8" height="8" fill="#5E9EFF"/>
+    <rect x="48" y="24" width="8" height="8" fill="#5E9EFF"/><rect x="64" y="24" width="8" height="8" fill="#5E9EFF"/>
+    <text x="42" y="59" text-anchor="middle" fill="#5E9EFF" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">COBALT</text>
+  </g>
+  <!-- 6 VERMILION -->
+  <g transform="translate(508, 34)">
+    <rect width="84" height="42" fill="#1A0908" stroke="#FF5A4E" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#FF5A4E"/>
+    <rect x="48" y="8" width="8" height="8" fill="#FF5A4E"/><rect x="64" y="8" width="8" height="8" fill="#FF5A4E"/>
+    <rect x="56" y="16" width="8" height="8" fill="#FF5A4E"/><rect x="72" y="16" width="8" height="8" fill="#FF5A4E"/>
+    <rect x="48" y="24" width="8" height="8" fill="#FF5A4E"/><rect x="64" y="24" width="8" height="8" fill="#FF5A4E"/>
+    <text x="42" y="59" text-anchor="middle" fill="#FF5A4E" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">VERMILION</text>
+  </g>
+  <!-- 7 CYBER CYAN -->
+  <g transform="translate(606, 34)">
+    <rect width="84" height="42" fill="#04141A" stroke="#00F5FF" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#00F5FF"/>
+    <rect x="48" y="8" width="8" height="8" fill="#00F5FF"/><rect x="64" y="8" width="8" height="8" fill="#00F5FF"/>
+    <rect x="56" y="16" width="8" height="8" fill="#00F5FF"/><rect x="72" y="16" width="8" height="8" fill="#00F5FF"/>
+    <rect x="48" y="24" width="8" height="8" fill="#00F5FF"/><rect x="64" y="24" width="8" height="8" fill="#00F5FF"/>
+    <text x="42" y="59" text-anchor="middle" fill="#00F5FF" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">CYBER CYAN</text>
+  </g>
+  <!-- 8 ACID LIME -->
+  <g transform="translate(704, 34)">
+    <rect width="84" height="42" fill="#0D1604" stroke="#C6FF00" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#C6FF00"/>
+    <rect x="48" y="8" width="8" height="8" fill="#C6FF00"/><rect x="64" y="8" width="8" height="8" fill="#C6FF00"/>
+    <rect x="56" y="16" width="8" height="8" fill="#C6FF00"/><rect x="72" y="16" width="8" height="8" fill="#C6FF00"/>
+    <rect x="48" y="24" width="8" height="8" fill="#C6FF00"/><rect x="64" y="24" width="8" height="8" fill="#C6FF00"/>
+    <text x="42" y="59" text-anchor="middle" fill="#C6FF00" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">ACID LIME</text>
+  </g>
+  <!-- 9 HYPER MAGENTA -->
+  <g transform="translate(802, 34)">
+    <rect width="84" height="42" fill="#190418" stroke="#FF2EE6" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#FF2EE6"/>
+    <rect x="48" y="8" width="8" height="8" fill="#FF2EE6"/><rect x="64" y="8" width="8" height="8" fill="#FF2EE6"/>
+    <rect x="56" y="16" width="8" height="8" fill="#FF2EE6"/><rect x="72" y="16" width="8" height="8" fill="#FF2EE6"/>
+    <rect x="48" y="24" width="8" height="8" fill="#FF2EE6"/><rect x="64" y="24" width="8" height="8" fill="#FF2EE6"/>
+    <text x="42" y="59" text-anchor="middle" fill="#FF2EE6" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">MAGENTA</text>
+  </g>
+  <!-- 10 GAMEBOY OLIVE -->
+  <g transform="translate(900, 34)">
+    <rect width="84" height="42" fill="#0F380F" stroke="#9BBC0F" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#9BBC0F"/>
+    <rect x="48" y="8" width="8" height="8" fill="#9BBC0F"/><rect x="64" y="8" width="8" height="8" fill="#9BBC0F"/>
+    <rect x="56" y="16" width="8" height="8" fill="#9BBC0F"/><rect x="72" y="16" width="8" height="8" fill="#9BBC0F"/>
+    <rect x="48" y="24" width="8" height="8" fill="#9BBC0F"/><rect x="64" y="24" width="8" height="8" fill="#9BBC0F"/>
+    <text x="42" y="59" text-anchor="middle" fill="#9BBC0F" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">GAMEBOY</text>
+  </g>
+  <!-- 11 SOLARIS -->
+  <g transform="translate(998, 34)">
+    <rect width="84" height="42" fill="#1B0A03" stroke="#FF6E27" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#FF6E27"/>
+    <rect x="48" y="8" width="8" height="8" fill="#FF6E27"/><rect x="64" y="8" width="8" height="8" fill="#FF6E27"/>
+    <rect x="56" y="16" width="8" height="8" fill="#FF6E27"/><rect x="72" y="16" width="8" height="8" fill="#FF6E27"/>
+    <rect x="48" y="24" width="8" height="8" fill="#FF6E27"/><rect x="64" y="24" width="8" height="8" fill="#FF6E27"/>
+    <text x="42" y="59" text-anchor="middle" fill="#FF6E27" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">SOLARIS</text>
+  </g>
+  <!-- 12 INFRARED -->
+  <g transform="translate(1096, 34)">
+    <rect width="86" height="42" fill="#140309" stroke="#FF1E56" stroke-width="1.5"/>
+    <rect x="4" y="4" width="38" height="34" fill="#FF1E56"/>
+    <rect x="49" y="8" width="8" height="8" fill="#FF1E56"/><rect x="65" y="8" width="8" height="8" fill="#FF1E56"/>
+    <rect x="57" y="16" width="8" height="8" fill="#FF1E56"/><rect x="73" y="16" width="8" height="8" fill="#FF1E56"/>
+    <rect x="49" y="24" width="8" height="8" fill="#FF1E56"/><rect x="65" y="24" width="8" height="8" fill="#FF1E56"/>
+    <text x="43" y="59" text-anchor="middle" fill="#FF1E56" font-family="ui-monospace, monospace" font-size="9.5" font-weight="700">INFRARED</text>
+  </g>
+</svg>

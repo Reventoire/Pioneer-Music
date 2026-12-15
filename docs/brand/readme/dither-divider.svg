@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 22" width="1200" height="22" role="presentation">
+  <defs>
+    <pattern id="divSparse" width="12" height="6" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="2" height="2" fill="#FFFFFF" fill-opacity="0.22"/>
+      <rect x="6" y="3" width="2" height="2" fill="#FFFFFF" fill-opacity="0.16"/>
+    </pattern>
+    <pattern id="divMid" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="2" height="2" fill="#FFFFFF" fill-opacity="0.45"/>
+      <rect x="4" y="4" width="2" height="2" fill="#FFFFFF" fill-opacity="0.45"/>
+    </pattern>
+    <pattern id="divDense" width="6" height="6" patternUnits="userSpaceOnUse">
+      <rect x="0" y="0" width="3" height="3" fill="#FFFFFF" fill-opacity="0.72"/>
+      <rect x="3" y="3" width="3" height="3" fill="#FFFFFF" fill-opacity="0.72"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="22" fill="#000000"/>
+  <rect x="0" y="5" width="220" height="12" fill="url(#divSparse)"/>
+  <rect x="220" y="5" width="180" height="12" fill="url(#divMid)"/>
+  <rect x="400" y="5" width="166" height="12" fill="url(#divDense)"/>
+  <rect x="634" y="5" width="166" height="12" fill="url(#divDense)"/>
+  <rect x="800" y="5" width="180" height="12" fill="url(#divMid)"/>
+  <rect x="980" y="5" width="220" height="12" fill="url(#divSparse)"/>
+  <rect x="572" y="2" width="56" height="18" fill="#000000" stroke="#FFFFFF" stroke-width="1"/>
+  <text x="600" y="15" text-anchor="middle" fill="#FFFFFF" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" letter-spacing="2">///</text>
+</svg>
