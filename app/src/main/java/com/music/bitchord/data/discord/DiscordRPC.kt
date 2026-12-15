@@ -1,6 +1,7 @@
 package com.music.bitchord.data.discord
 
 import android.content.Context
+import com.music.bitchord.BuildConfig
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
@@ -91,7 +92,7 @@ class DiscordRPC(
             )
             buttonsList.add(resolvedText to watchUrl(song))
         }
-        if (button2Visible) {
+        if (button2Visible && PROJECT_URL.isNotBlank()) {
             val resolvedText = resolveVariables(
                 button2Text.ifEmpty { DEFAULT_BUTTON_2 },
                 song,
@@ -153,7 +154,8 @@ class DiscordRPC(
         context.getString(R.string.app_name).removeSuffix(" Dev")
 
     companion object {
-        const val PROJECT_URL = "https://github.com/kushagrasinghx/BitChord"
+        val PROJECT_URL: String
+            get() = BuildConfig.PROJECT_URL.trim()
 
         const val DEFAULT_BUTTON_1 = "Listen on YouTube Music"
         const val DEFAULT_BUTTON_2 = "Visit Pioneer-Music"

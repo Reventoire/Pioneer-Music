@@ -65,6 +65,18 @@ val addonAuthServer: String = (
         ?: "https://bitchord-auth.kushagrasingh.in"
     ).trim().trimEnd('/')
 
+val updateReleaseApiUrl: String = (
+    localProps.getProperty("UPDATE_RELEASE_API_URL")
+        ?: System.getenv("UPDATE_RELEASE_API_URL")
+        ?: ""
+    ).trim()
+
+val pioneerProjectUrl: String = (
+    localProps.getProperty("PIONEER_PROJECT_URL")
+        ?: System.getenv("PIONEER_PROJECT_URL")
+        ?: ""
+    ).trim()
+
 // See the root build.gradle.kts: one version for the phone and its watch app.
 val betaSuffix = rootProject.extra["bitchordBetaSuffix"] as String
 
@@ -109,6 +121,16 @@ android {
         // the same GitHub release, told apart by file name. See
         // AppUpdateChecker.apkAssetUrl.
         buildConfigField("String", "UPDATE_APK_PREFIX", "\"Pioneer-Music-\"")
+        buildConfigField(
+            "String",
+            "UPDATE_RELEASE_API_URL",
+            "\"${updateReleaseApiUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
+        buildConfigField(
+            "String",
+            "PROJECT_URL",
+            "\"${pioneerProjectUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
     }
 
     splits {

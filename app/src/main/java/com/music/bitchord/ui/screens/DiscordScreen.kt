@@ -646,11 +646,14 @@ private fun RichPresencePreview(
             Spacer(Modifier.height(8.dp))
             PresenceButton(
                 label = resolved(button2Text, DiscordRPC.DEFAULT_BUTTON_2),
-                enabled = true,
+                enabled = DiscordRPC.PROJECT_URL.isNotBlank(),
                 onClick = {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, DiscordRPC.PROJECT_URL.toUri()),
-                    )
+                    val projectUrl = DiscordRPC.PROJECT_URL
+                    if (projectUrl.isNotBlank()) {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, projectUrl.toUri()),
+                        )
+                    }
                 },
             )
         }

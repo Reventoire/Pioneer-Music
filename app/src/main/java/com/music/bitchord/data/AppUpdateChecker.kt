@@ -20,15 +20,13 @@ import okhttp3.Request
 import java.io.File
 
 /**
- * BitChord ships as a sideloaded APK off GitHub Releases rather than through
- * a store, so there's nothing to push an update notice on its own — this
- * polls the repo's "latest release" once per launch and compares its tag
- * against the running build.
+ * Pioneer-Music can poll a configured GitHub Releases endpoint (supplied via
+ * `UPDATE_RELEASE_API_URL` / `BuildConfig.UPDATE_RELEASE_API_URL`) and compare
+ * its tag against the running build. When unconfigured (blank), update polling
+ * stays disabled so builds never query upstream BitChord releases.
  *
- * The update itself is also handled here: the release's `.apk` asset is
- * downloaded into the app's cache and handed to the system package installer,
- * so the whole round trip stays inside the app instead of bouncing out to a
- * browser.
+ * When a release `.apk` asset is available, it is downloaded into the app's
+ * cache and handed to the system package installer.
  */
 object AppUpdateChecker {
 
@@ -42,13 +40,14 @@ object AppUpdateChecker {
 
     private const val CACHE_SUBDIR = "updates"
 
-    private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/kushagrasinghx/BitChord/releases/latest"
-
     private val json = Json { ignoreUnknownKeys = true }
 
     private val _available = MutableStateFlow<UpdateInfo?>(null)
     val available = _available.asStateFlow()
+
+    internal fun resolveReleaseApiUrl(
+        configuredUrl: String = BuildConfig.UPDATE_RELEASE_API_URL,
+    ): String? = configuredUrl.trim().takeIf { it.startsWith("https://", ignoreCase = true) }
 
     /** Where this update's APK download currently stands, for the dialog's progress row. */
     sealed interface DownloadState {
@@ -66,8 +65,9 @@ object AppUpdateChecker {
     private var downloadCancelled = false
 
     suspend fun check() = withContext(Dispatchers.IO) {
+        val releaseUrl = resolveReleaseApiUrl() ?: return@withContext
         runCatching {
-            val request = Request.Builder().url(LATEST_RELEASE_URL).build()
+            val request = Request.Builder().url(releaseUrl).build()
             val body = Http.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) null else response.body?.string()
             } ?: return@runCatching
@@ -94,14 +94,14 @@ object AppUpdateChecker {
     }
 
     /**
-     * One release carries the phone app and the TV app, each as a universal
+     * One release can carry the phone app and the TV app, each as a universal
      * APK plus per-ABI splits:
      *
-     *     BitChord-v1.8.apk     BitChord-v1.8_arm64-v8a.apk     ...
-     *     BitChordTV-v1.8.apk   BitChordTV-v1.8_arm64-v8a.apk   ...
+     *     Pioneer-Music-v1.8.apk     Pioneer-Music-v1.8_arm64-v8a.apk     ...
+     *     BitChordTV-v1.8.apk        BitChordTV-v1.8_arm64-v8a.apk        ...
      *
      * so this app's APKs are the ones named with its own
-     * [BuildConfig.UPDATE_APK_PREFIX] — "BitChord-" never matches a TV file,
+     * [BuildConfig.UPDATE_APK_PREFIX] — "Pioneer-Music-" never matches a TV file,
      * since the prefix ends at the hyphen. The universal build (no `_ABI`
      * suffix) is taken first, as it installs anywhere; failing that, the split
      * for this device's ABI. A release with neither leaves
