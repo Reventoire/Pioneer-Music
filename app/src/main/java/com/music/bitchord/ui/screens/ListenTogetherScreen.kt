@@ -26,8 +26,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptiveShape
+import com.music.bitchord.ui.theme.adaptiveTopShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -66,6 +67,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.drawDitherFill
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -352,6 +357,7 @@ fun ListenTogetherScreen(
                 failure = null
             },
             sheetState = sheetState,
+            shape = adaptiveTopShape(24.dp),
             containerColor = MaterialTheme.colorScheme.background,
         ) {
             when (open) {
@@ -689,7 +695,7 @@ private fun ServerConnectionLine(connection: ServerConnectionState) {
 private const val INVITE_SHEET_DELAY_MS = 1_000L
 
 /** The six cells of [PartyCodeField], and the Join button under them. */
-internal val CODE_CELL_SHAPE = RoundedCornerShape(12.dp)
+private val CODE_CELL_RADIUS = 12.dp
 
 /**
  * The party code, entered as six cells rather than one box.
@@ -785,14 +791,35 @@ private fun CodeCell(
         },
         label = "party code cell ring",
     )
+    val duotone = LocalDuotoneTheme.current
+    val cellShape = adaptiveShape(CODE_CELL_RADIUS)
+    val cellFill = if (duotone.isCustomTheme) duotone.background else MaterialTheme.colorScheme.surfaceVariant
+    val cellBorder = if (duotone.isCustomTheme) duotone.primary else ring
     Box(
         modifier = modifier
             .height(52.dp)
+            .then(
+                if (duotone.isCustomTheme && active) {
+                    Modifier.drawBehind {
+                        val shadowOffset = 2.dp.toPx()
+                        drawDitherFill(
+                            inkColor = duotone.primary,
+                            paperColor = duotone.background,
+                            tone = 0.48f,
+                            cellSize = 2.dp,
+                            topLeft = Offset(shadowOffset, shadowOffset),
+                            size = this.size,
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
             // surfaceVariant, because these now live in a sheet whose container
             // is the page background: a cell painted in that colour is a cell
             // nobody can see.
-            .background(MaterialTheme.colorScheme.surfaceVariant, CODE_CELL_SHAPE)
-            .border(1.5.dp, ring, CODE_CELL_SHAPE),
+            .background(cellFill, cellShape)
+            .border(1.5.dp, cellBorder, cellShape),
         contentAlignment = Alignment.Center,
     ) {
         if (char != null) {
@@ -823,7 +850,7 @@ private fun CodeCell(
                     .size(width = 2.dp, height = 22.dp)
                     .background(
                         MaterialTheme.colorScheme.primary.copy(alpha = alpha),
-                        RoundedCornerShape(1.dp),
+                        adaptiveShape(1.dp),
                     ),
             )
         }
@@ -1005,7 +1032,7 @@ private fun PartyAvatar(url: String?, size: Dp = ICON_SIZE) {
             model = url,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(size).clip(CircleShape),
+            modifier = Modifier.size(size).clip(adaptiveCircleShape()),
         )
     } else {
         Icon(
@@ -1026,10 +1053,11 @@ private fun MemberRow(member: PartyMember, isYou: Boolean, canKick: Boolean = fa
             .padding(horizontal = ROW_INSET, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val avatarShape = adaptiveCircleShape()
         Box(
             modifier = Modifier
                 .size(32.dp)
-                .clip(CircleShape)
+                .clip(avatarShape)
                 .background(MaterialTheme.colorScheme.surface),
             contentAlignment = Alignment.Center,
         ) {
@@ -1037,7 +1065,7 @@ private fun MemberRow(member: PartyMember, isYou: Boolean, canKick: Boolean = fa
                 AsyncImage(
                     model = member.avatarUrl,
                     contentDescription = null,
-                    modifier = Modifier.size(32.dp).clip(CircleShape),
+                    modifier = Modifier.size(32.dp).clip(avatarShape),
                 )
             } else {
                 Text(

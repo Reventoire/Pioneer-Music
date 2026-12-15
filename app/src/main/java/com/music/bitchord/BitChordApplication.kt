@@ -1,6 +1,7 @@
 package com.music.bitchord
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.compose.ui.ComposeUiFlags
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -43,13 +44,23 @@ import com.music.bitchord.data.stats.ArtistFacts
 import com.music.bitchord.data.stats.ListeningStats
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.download.PlaylistSync
+import com.music.bitchord.pioneer.context.AudioContextMonitor
+import com.music.bitchord.pioneer.context.ContextProfileStore
+import com.music.bitchord.pioneer.graphics.InkSettingsStore
+import com.music.bitchord.pioneer.shell.PinnedItemMetadataStore
 import androidx.work.Configuration
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlin.concurrent.thread
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 class BitChordApplication : Application(), SingletonImageLoader.Factory, Configuration.Provider {
+
+    private val postStartupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     init {
         // SLF4J (through Ktor) has no provider here and says so on System.err, which
@@ -66,6 +77,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
+        val startupStartNs = if (BuildConfig.DEBUG) SystemClock.elapsedRealtimeNanos() else 0L
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
         AndroidStreamHooks.installEarly()
@@ -111,23 +123,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
         authStore = AuthStore(this)
-        // Opened off the main thread, alongside everything below: none of these
-        // reads a setting or the session, and between them they are the slowest
-        // opens at startup — SourceRegistry's encrypted store most of all.
-        // Started only once [AuthStore] exists, because both encrypted stores
-        // share one keystore master key and a first launch must not have two
-        // threads racing to create it. Joined before onCreate returns, so
-        // nothing that runs after startup can see any of them half open.
-        val backgroundInit = thread(name = "startup-init") {
-            SourceRegistry.init(this)
-            AndroidStreamHooks.initInnerTubeX(this)
-            // Its own directory: canvas clips are looping video, not audio, and
-            // belong in a cache AudioCache's own limit and eviction policy were
-            // never sized for. See CanvasCache's doc for why this one exists at
-            // all — it is the fix for canvas clips re-fetching the same few
-            // seconds of video from the network on every loop.
-            CanvasCache.init(this)
-        }
         // Migration-safe: an old single cookie becomes the first encrypted
         // session, while newer installs restore the profile the listener chose.
         val restoredSession = authStore.activeSession
@@ -150,9 +145,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
-        // After AppSettings: fetches Automix's models as soon as Automix is on,
-        // rather than waiting for the first song it would mix.
-        com.music.bitchord.playback.smart.AutomixModels.install(this)
+        PinnedItemMetadataStore.init(this)
+        InkSettingsStore.init(this)
         // Restores the addon token, so the first search after a process restart
         // doesn't have to attest the device again.
         com.music.bitchord.data.sources.addon.AddonAuth.init(this)
@@ -172,28 +166,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // by [Song.toMediaItem], so it has to be open before the restart
         // snapshot below is turned back into queue items.
         OriginalVersion.init(this)
-        // What's already saved to Downloads, so the song menu can say so
-        // without a media-store query per row.
-        Downloads.init(this)
-        // After both of the things a check reads: the setting and the record.
-        PlaylistSync.init(this)
-        // Before anything could run a scheduled backup: its worker reads the
-        // account and the schedule this loads.
-        com.music.bitchord.data.backup.DriveBackup.init(this)
-        // The device's own listening record. Opened here rather than in
-        // PlaybackService because the Replay page reads it from the UI side and
-        // both live in this process — one owner, one directory.
-        ListeningStats.init(this)
-        // After AppSettings, whose switch decides whether half of it runs.
-        ArtistFacts.init(this)
         // One cache directory can only be opened once per process, and
         // PlaybackService shares this one — so it's opened here, not there.
         AudioCache.init(this)
-        // The offscreen WebView that mints a Spotify access token from the
-        // listener's own session cookie needs a Context, and nothing in the
-        // suspend call chain that reaches it (a track's canvas lookup) has
-        // one to hand — see SpotifyToken's doc for why.
-        SpotifyToken.init(this)
         // A sideloaded update is just a new APK over the old one, so app data —
         // including whatever the old build left in the image cache — survives
         // it untouched. Wipe that on the first launch of a higher versionCode so
@@ -210,11 +185,80 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
                 loader.diskCache?.clear()
             }
         }
-        // Initialize LastFM with saved settings if available
-        initLastfm()
-        // The public "apps open right now" count; see Presence.
-        com.music.bitchord.data.presence.AndroidPresence.install(this)
-        backgroundInit.join()
+        // Opened off the main thread without blocking onCreate(): SourceRegistry's
+        // encrypted store, InnerTubeX, CanvasCache, AutomixModels, ListeningStats,
+        // and Downloads/PlaylistSync run on postStartupScope after AuthStore and
+        // AppSettings are already initialized (preventing any keystore race).
+        postStartupScope.launch {
+            try {
+                SourceRegistry.init(this@BitChordApplication)
+                AndroidStreamHooks.initInnerTubeX(this@BitChordApplication)
+                // Its own directory: canvas clips are looping video, not audio, and
+                // belong in a cache AudioCache's own limit and eviction policy were
+                // never sized for. See CanvasCache's doc for why this one exists at
+                // all — it is the fix for canvas clips re-fetching the same few
+                // seconds of video from the network on every loop.
+                CanvasCache.init(this@BitChordApplication)
+                // After AppSettings: fetches Automix's models as soon as Automix is on,
+                // rather than waiting for the first song it would mix.
+                com.music.bitchord.playback.smart.AutomixModels.install(this@BitChordApplication)
+                // The device's own listening record. Opened here rather than in
+                // PlaybackService because the Replay page reads it from the UI side and
+                // both live in this process — one owner, one directory.
+                ListeningStats.init(this@BitChordApplication)
+                // What's already saved to Downloads, so the song menu can say so
+                // without a media-store query per row.
+                Downloads.init(this@BitChordApplication)
+                // After both of the things a check reads: the setting and the record.
+                // Registers a ProcessLifecycleOwner observer, which requires the main thread.
+                withContext(Dispatchers.Main) {
+                    PlaylistSync.init(this@BitChordApplication)
+                }
+            } finally {
+                backgroundInitDeferred.complete(Unit)
+            }
+        }
+        // Offload non-critical post-UI services so Application.onCreate returns
+        // before the first frame without blocking on enrichment, backup, or
+        // presence setup. Services that register a ProcessLifecycleOwner
+        // observer hop to Dispatchers.Main after IO setup.
+        postStartupScope.launch {
+            val deferredStartNs = if (BuildConfig.DEBUG) SystemClock.elapsedRealtimeNanos() else 0L
+            // Context profiles + audio endpoint monitor + custom AutoEQ profiles initialized off the main thread.
+            com.music.bitchord.pioneer.dsp.AutoEqProfiles.initCustomProfiles(this@BitChordApplication)
+            ContextProfileStore.init(this@BitChordApplication)
+            AudioContextMonitor.init(this@BitChordApplication)
+            // After AppSettings, whose switch decides whether half of it runs.
+            ArtistFacts.init(this@BitChordApplication)
+            // The offscreen WebView that mints a Spotify access token from the
+            // listener's own session cookie needs a Context, and nothing in the
+            // suspend call chain that reaches it (a track's canvas lookup) has
+            // one to hand — see SpotifyToken's doc for why.
+            SpotifyToken.init(this@BitChordApplication)
+            // Initialize LastFM with saved settings if available.
+            initLastfm()
+            withContext(Dispatchers.Main) {
+                // Before anything could run a scheduled backup: its worker reads the
+                // account and the schedule this loads.
+                com.music.bitchord.data.backup.DriveBackup.init(this@BitChordApplication)
+                // The public "apps open right now" count; see Presence.
+                com.music.bitchord.data.presence.AndroidPresence.install(this@BitChordApplication)
+            }
+            if (BuildConfig.DEBUG) {
+                val deferredMs = (SystemClock.elapsedRealtimeNanos() - deferredStartNs) / 1_000_000.0
+                DebugLog.d(
+                    STARTUP_TAG,
+                    String.format(Locale.US, "deferred post-UI init completed in %.2f ms", deferredMs),
+                )
+            }
+        }
+        if (BuildConfig.DEBUG) {
+            val elapsedMs = (SystemClock.elapsedRealtimeNanos() - startupStartNs) / 1_000_000.0
+            DebugLog.d(
+                STARTUP_TAG,
+                String.format(Locale.US, "Application.onCreate completed in %.2f ms", elapsedMs),
+            )
+        }
     }
 
     /**
@@ -323,6 +367,22 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     }
 
     companion object {
+        private const val STARTUP_TAG = "PioneerStartup"
+
+        private val backgroundInitDeferred = CompletableDeferred<Unit>()
+
+        /**
+         * Awaits non-blocking background initialization (`SourceRegistry`,
+         * `InnerTubeX`, `CanvasCache`, `AutomixModels`, `ListeningStats`,
+         * `Downloads`) for any synchronous caller that needs it ready.
+         */
+        fun awaitBackgroundInit() {
+            if (backgroundInitDeferred.isCompleted) return
+            runBlocking {
+                backgroundInitDeferred.await()
+            }
+        }
+
         lateinit var authStore: AuthStore
             private set
 

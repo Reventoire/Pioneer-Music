@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,7 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptivePillShape
+import com.music.bitchord.ui.theme.adaptiveShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -145,12 +148,17 @@ fun SpotifyImportAlert(
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                 )
+                val unmatchedShape = adaptiveShape(10.dp)
+                val isAmoled = LocalIsAmoled.current
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 200.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(unmatchedShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .then(
+                            if (isAmoled) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, unmatchedShape) else Modifier,
+                        )
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -205,11 +213,12 @@ fun SpotifyImportAlert(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val pillShape = adaptivePillShape()
                     IMPORT_LANGUAGES.forEach { lang ->
                         val selected = lang == selectedLanguage
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(percent = 50))
+                                .clip(pillShape)
                                 .background(
                                     if (selected) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.surfaceVariant,
@@ -252,12 +261,13 @@ fun SpotifyImportAlert(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        val pillShape = adaptivePillShape()
                         PlaylistPrivacy.entries.forEach { option ->
                             val selected = option == privacy
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(percent = 50))
+                                    .clip(pillShape)
                                     .background(
                                         if (selected) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.surfaceVariant,

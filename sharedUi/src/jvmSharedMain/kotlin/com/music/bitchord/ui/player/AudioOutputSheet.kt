@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -56,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.theme.adaptiveCircleShape
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -165,7 +165,7 @@ private fun AudioPipelineRow(onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(adaptiveCircleShape())
                 .background(Color.White.copy(alpha = 0.08f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -230,7 +230,7 @@ private fun CastRow(cast: CastUi, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(adaptiveCircleShape())
                 .background(Color.White.copy(alpha = if (casting) 0.16f else 0.08f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -304,7 +304,7 @@ private fun WatchRow(watch: WatchOutputUi, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(adaptiveCircleShape())
                 .background(Color.White.copy(alpha = if (active) 0.16f else 0.08f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -377,7 +377,7 @@ private fun OutputRow(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(CircleShape)
+                .clip(adaptiveCircleShape())
                 .background(Color.White.copy(alpha = if (active) 0.16f else 0.08f)),
             contentAlignment = Alignment.Center,
         ) {

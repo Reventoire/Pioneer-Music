@@ -2,6 +2,7 @@ package com.music.bitchord.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -20,8 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptiveShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
@@ -416,7 +418,7 @@ private fun LocalFolderTab.label(): String = stringResource(
 
 @Composable
 private fun NewPlaylistRow(palette: ArtworkPalette, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = adaptiveShape(8.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -488,7 +490,7 @@ private fun FolderDivider(palette: ArtworkPalette) {
 private fun selectionFill(selected: Boolean): Color =
     if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent
 
-private val CARD_SHAPE = RoundedCornerShape(12.dp)
+private val CARD_CORNER_RADIUS = 12.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -501,9 +503,10 @@ private fun SongGridCard(
     onClick: () -> Unit,
     onLongPress: () -> Unit,
 ) {
+    val cardShape = adaptiveShape(CARD_CORNER_RADIUS)
     Column(
         modifier = Modifier
-            .clip(CARD_SHAPE)
+            .clip(cardShape)
             .background(selectionFill(selected))
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .padding(4.dp),
@@ -512,8 +515,8 @@ private fun SongGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(CARD_SHAPE)
-                .thumbnailBorder(CARD_SHAPE),
+                .clip(cardShape)
+                .thumbnailBorder(cardShape),
             contentAlignment = Alignment.Center,
         ) {
             CoverPlaceholder(Icons.Rounded.MusicNote, Modifier.fillMaxSize())
@@ -556,7 +559,8 @@ private fun SongGridCard(
 @Composable
 private fun ArtistAvatar(group: LocalGroup, modifier: Modifier) {
     val art = remember(group.songs) { group.songs.firstNotNullOfOrNull { it.thumbnailUrl } }
-    Box(modifier.clip(CircleShape).thumbnailBorder(CircleShape)) {
+    val avatarShape = adaptiveCircleShape()
+    Box(modifier.clip(avatarShape).thumbnailBorder(avatarShape)) {
         CoverPlaceholder(Icons.Rounded.Person, Modifier.fillMaxSize(), iconFraction = 0.5f)
         if (art != null) {
             AsyncImage(
@@ -608,9 +612,10 @@ private fun ArtistGridCard(
     onClick: () -> Unit,
     onLongPress: () -> Unit,
 ) {
+    val cardShape = adaptiveShape(CARD_CORNER_RADIUS)
     Column(
         modifier = Modifier
-            .clip(CARD_SHAPE)
+            .clip(cardShape)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -682,9 +687,10 @@ private fun AlbumGridCard(
     onLongPress: () -> Unit,
 ) {
     val art = group.coverArt()
+    val cardShape = adaptiveShape(CARD_CORNER_RADIUS)
     Column(
         modifier = Modifier
-            .clip(CARD_SHAPE)
+            .clip(cardShape)
             .background(selectionFill(selected))
             .longPressMenuClickable(onClick = { onClick(group.copy(thumbnailUrl = art)) }, onLongClick = onLongPress)
             .padding(4.dp),
@@ -693,8 +699,8 @@ private fun AlbumGridCard(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(CARD_SHAPE)
-                .thumbnailBorder(CARD_SHAPE),
+                .clip(cardShape)
+                .thumbnailBorder(cardShape),
         ) {
             CoverPlaceholder(group.placeholderIcon(), Modifier.fillMaxSize())
             if (art != null) {
@@ -734,7 +740,7 @@ private fun AlbumRow(
     onLongPress: () -> Unit,
 ) {
     val art = group.coverArt()
-    val shape = RoundedCornerShape(8.dp)
+    val shape = adaptiveShape(8.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -817,14 +823,18 @@ internal fun LocalFolderSelectionBar(
     val count = state.selectedIds.size
     val allSelected = songs.isNotEmpty() && songs.all { it.videoId in state.selectedIds }
     fun chosen() = songs.filter { it.videoId in state.selectedIds }.also { state.clear() }
-    val shape = RoundedCornerShape(14.dp)
-    val dark = isSystemInDarkTheme()
+    val shape = adaptiveShape(14.dp)
+    val isAmoled = LocalIsAmoled.current
+    val dark = isSystemInDarkTheme() || isAmoled
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
-            .shadow(10.dp, shape)
+            .shadow(if (isAmoled) 0.dp else 10.dp, shape)
             .background(MaterialTheme.colorScheme.surfaceVariant, shape)
+            .then(
+                if (isAmoled) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier,
+            )
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -899,7 +909,7 @@ private fun RowDownloadButton(song: Song, palette: ArtworkPalette, onDownload: (
     Box(
         modifier = Modifier
             .size(36.dp)
-            .clip(CircleShape)
+            .clip(adaptiveCircleShape())
             .clickable(enabled = !done) {
                 when (state) {
                     is DownloadState.Queued, is DownloadState.Running -> Downloads.cancel(song.videoId)

@@ -47,8 +47,14 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptivePillCornerBasedShape
+import com.music.bitchord.ui.theme.adaptivePillShape
+import com.music.bitchord.ui.theme.adaptiveShape
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.drawDitherFill
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -98,6 +104,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -140,8 +147,6 @@ import com.music.bitchord.data.canvas.ArtistSignature
 import com.music.bitchord.data.canvas.ArtistSignatureRepository
 import com.music.bitchord.data.canvas.SignatureInkTransformation
 import com.music.bitchord.data.canvas.keyColors
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.canvas.CanvasRepository
@@ -183,6 +188,9 @@ import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
 import com.music.bitchord.ui.player.CanvasArtworkPlayer
+import com.music.bitchord.pioneer.graphics.InkSurface
+import com.music.bitchord.pioneer.graphics.inkSurface
+import com.music.bitchord.ui.InkSurfaceSlot
 import com.music.bitchord.ui.theme.ArtworkPalette
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import kotlin.math.roundToInt
@@ -201,7 +209,7 @@ private const val SLEEVE_FRACTION = 0.76f
 /** ...and of its height, so a landscape window still shows the title under it. */
 private const val SLEEVE_MAX_HEIGHT = 0.5f
 
-private val SLEEVE_SHAPE = RoundedCornerShape(12.dp)
+private val SLEEVE_SHAPE: androidx.compose.ui.graphics.Shape @Composable get() = adaptiveShape(12.dp)
 private val SLEEVE_SHADOW = 18.dp
 
 /**
@@ -224,7 +232,7 @@ private val RELEASE_ACTION_GAP = 14.dp
 
 /** Past this the Play pill stops growing, so a tablet doesn't get a bar. */
 private val RELEASE_ACTIONS_MAX_WIDTH = 420.dp
-private val PILL_SHAPE = RoundedCornerShape(12.dp)
+private val PILL_SHAPE: androidx.compose.ui.graphics.Shape @Composable get() = adaptiveShape(12.dp)
 
 /**
  * Where the search field sits once it is open — directly under the header,
@@ -1000,7 +1008,14 @@ private fun ReleaseHeader(
                                 blendMode = BlendMode.DstIn,
                             )
                         }
-                        .background(palette.elevated),
+                        .background(palette.elevated)
+                        .inkSurface(
+                            surface = InkSurface.COVER,
+                            revealKey = page.browseId,
+                            isLoaded = !artFailed,
+                            dynamicPrimaryArgb = palette.accent.toArgb(),
+                            dynamicBackgroundArgb = palette.background.toArgb(),
+                        ),
                 )
                 // Beside the still rather than inside its layer: a clip's
                 // TextureView takes no Compose mask, so it dissolves itself.
@@ -1010,6 +1025,10 @@ private fun ReleaseHeader(
                         isPlaying = true,
                         bottomFade = FULL_BLEED_FADE_FRACTION,
                         onCoverChanged = { canvasCover = it },
+                        inkSurface = InkSurfaceSlot.COVER,
+                        inkRevealKey = page.browseId,
+                        inkPrimaryArgb = palette.accent.toArgb(),
+                        inkBackgroundArgb = palette.background.toArgb(),
                         modifier = Modifier.matchParentSize(),
                     )
                 }
@@ -1039,7 +1058,15 @@ private fun ReleaseHeader(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 onState = { artFailed = it is AsyncImagePainter.State.Error },
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier
+                    .matchParentSize()
+                    .inkSurface(
+                        surface = InkSurface.COVER,
+                        revealKey = page.browseId,
+                        isLoaded = !artFailed,
+                        dynamicPrimaryArgb = palette.accent.toArgb(),
+                        dynamicBackgroundArgb = palette.background.toArgb(),
+                    ),
             )
             // Animated cover art, inside the same frame. Always running:
             // unlike the player's sleeve there is no transport here to follow,
@@ -1048,6 +1075,10 @@ private fun ReleaseHeader(
                 CanvasArtworkPlayer(
                     canvas = clip,
                     isPlaying = true,
+                    inkSurface = InkSurfaceSlot.COVER,
+                    inkRevealKey = page.browseId,
+                    inkPrimaryArgb = palette.accent.toArgb(),
+                    inkBackgroundArgb = palette.background.toArgb(),
                     modifier = Modifier.matchParentSize(),
                 )
             }
@@ -1064,6 +1095,7 @@ private fun ReleaseHeader(
             modifier = Modifier.padding(horizontal = HEADER_GUTTER),
         )
         if (credit.isNotBlank()) {
+            val artistShape = adaptiveShape(6.dp)
             Spacer(Modifier.height(2.dp))
             Text(
                 text = credit,
@@ -1082,7 +1114,7 @@ private fun ReleaseHeader(
                         if (id == null || onArtistClick == null) {
                             m
                         } else {
-                            m.clip(RoundedCornerShape(6.dp))
+                            m.clip(artistShape)
                                 .clickable { onArtistClick(id, artist.artist) }
                         }
                     },
@@ -1267,7 +1299,7 @@ private fun DetailSearchField(
         Box(
             modifier = Modifier
                 .size(30.dp)
-                .clip(CircleShape)
+                .clip(adaptiveCircleShape())
                 // Clearing and closing are the same gesture: an empty filter
                 // showing an unfiltered list is a row of furniture with nothing
                 // left to do.
@@ -1519,7 +1551,14 @@ private fun PageBackground(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()
-                    .background(palette.elevated),
+                    .background(palette.elevated)
+                    .inkSurface(
+                        surface = InkSurface.ARTIST_HEADER,
+                        revealKey = page.browseId,
+                        isLoaded = true,
+                        dynamicPrimaryArgb = palette.accent.toArgb(),
+                        dynamicBackgroundArgb = palette.background.toArgb(),
+                    ),
             )
 
             // Above the still art but below the scrim, so the scrim that
@@ -1530,6 +1569,10 @@ private fun PageBackground(
                 CanvasArtworkPlayer(
                     canvas = clip,
                     isPlaying = true,
+                    inkSurface = InkSurfaceSlot.ARTIST_HEADER,
+                    inkRevealKey = page.browseId,
+                    inkPrimaryArgb = palette.accent.toArgb(),
+                    inkBackgroundArgb = palette.background.toArgb(),
                     modifier = Modifier.matchParentSize(),
                 )
             }
@@ -1554,7 +1597,14 @@ private fun PageBackground(
                         }
                         // Rectangle keeps the edges clamped to the picture's own
                         // colour rather than fading to transparent at the foot.
-                        .blur(SOFT_FOOT_BLUR, BlurredEdgeTreatment.Rectangle),
+                        .blur(SOFT_FOOT_BLUR, BlurredEdgeTreatment.Rectangle)
+                        .inkSurface(
+                            surface = InkSurface.ARTIST_HEADER,
+                            revealKey = page.browseId,
+                            isLoaded = true,
+                            dynamicPrimaryArgb = palette.accent.toArgb(),
+                            dynamicBackgroundArgb = palette.background.toArgb(),
+                        ),
                 )
             }
 
@@ -1686,18 +1736,18 @@ private fun ActionPill(
     // says so.
     val haptics = rememberHaptics()
     val content = if (filled) Color.Black else MaterialTheme.colorScheme.onSurface
+    val pillShape = adaptivePillCornerBasedShape()
     Row(
         modifier = modifier
             .height(size)
-            .clip(CircleShape)
+            .clip(pillShape)
             .then(
                 if (filled) {
                     Modifier.background(Color.White)
                 } else {
                     Modifier
-                        .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
-                        .liquidGlassRim(CircleShape)
-                        .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+                        .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), pillShape)
+                        .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), pillShape)
                 },
             )
             .clickable {
@@ -1740,7 +1790,7 @@ private fun PlayCircle(
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
+            .clip(adaptiveCircleShape())
             .clickable {
                 haptics.play(Haptic.Resume)
                 onClick()
@@ -1796,16 +1846,35 @@ private fun CircleIconButton(
     enabled: Boolean = true,
 ) {
     val haptics = rememberHaptics()
+    val duotone = LocalDuotoneTheme.current
+    val circleShape = adaptivePillCornerBasedShape()
+    val fillColor = if (duotone.isCustomTheme) duotone.background else Color.White.copy(alpha = LIGHT_FILL_ALPHA)
+    val borderColor = if (duotone.isCustomTheme) duotone.primary else Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA)
+    val borderWidth = if (duotone.isCustomTheme) 1.5.dp else 1.dp
     Box(
         modifier = Modifier
             .size(size)
             .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
-            // The glass rim the floating bars wear, with Liquid Glass on. Rim
-            // only: over the page's flat tint a blurred fill would look the same.
-            .liquidGlassRim(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+            .then(
+                if (duotone.isCustomTheme) {
+                    Modifier.drawBehind {
+                        val shadowOffset = 2.dp.toPx()
+                        drawDitherFill(
+                            inkColor = duotone.primary,
+                            paperColor = duotone.background,
+                            tone = 0.48f,
+                            cellSize = 2.dp,
+                            topLeft = Offset(shadowOffset, shadowOffset),
+                            size = this.size,
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .clip(circleShape)
+            .background(fillColor, circleShape)
+            .border(borderWidth, borderColor, circleShape)
             .clickable(enabled = enabled) {
                 haptics.play(haptic)
                 onClick()
@@ -1815,7 +1884,7 @@ private fun CircleIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(size * 0.44f),
         )
     }
@@ -1860,26 +1929,54 @@ private fun ArtistStatsRow(
 
 @Composable
 private fun StatChip(icon: ImageVector, text: String, palette: ArtworkPalette) {
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val chipShape = adaptivePillShape()
+    val bgColor = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val borderColor = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.outline
+    val contentColor = if (duotone.isCustomTheme) duotone.primary else palette.onBackgroundVariant
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .lightweightLiquidGlass(
-                shape = CircleShape,
-                fallbackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
+            .then(
+                if (duotone.isCustomTheme) {
+                    Modifier
+                        .padding(end = 2.dp, bottom = 2.dp)
+                        .drawBehind {
+                            val shadowOffset = 2.dp.toPx()
+                            drawDitherFill(
+                                inkColor = duotone.primary,
+                                paperColor = duotone.background,
+                                tone = 0.45f,
+                                cellSize = 2.dp,
+                                topLeft = Offset(shadowOffset, shadowOffset),
+                                size = this.size,
+                            )
+                        }
+                } else {
+                    Modifier
+                },
             )
+            .clip(chipShape)
+            .background(bgColor)
+            .border(if (duotone.isCustomTheme) 1.5.dp else 1.dp, borderColor, chipShape)
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = palette.onBackgroundVariant,
+            tint = contentColor,
             modifier = Modifier.size(15.dp),
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            color = palette.onBackgroundVariant,
+            color = contentColor,
         )
     }
 }
@@ -2087,9 +2184,10 @@ private fun CompactSongRow(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()
-                    .clip(RoundedCornerShape(7.dp))
-                    .thumbnailBorder(RoundedCornerShape(7.dp))
-                    .background(palette.elevated),
+                    .clip(adaptiveShape(7.dp))
+                    .thumbnailBorder(adaptiveShape(7.dp))
+                    .background(palette.elevated)
+                    .inkSurface(surface = InkSurface.COVER, revealKey = null),
             )
             if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
         }
@@ -2151,9 +2249,10 @@ private fun SuggestedSongRow(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .thumbnailBorder(RoundedCornerShape(8.dp))
-                    .background(palette.elevated),
+                    .clip(adaptiveShape(8.dp))
+                    .thumbnailBorder(adaptiveShape(8.dp))
+                    .background(palette.elevated)
+                    .inkSurface(surface = InkSurface.COVER, revealKey = null),
             )
             if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
         }
@@ -2180,7 +2279,7 @@ private fun SuggestedSongRow(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(CircleShape)
+                .clip(adaptiveCircleShape())
                 .background(palette.accent.copy(alpha = 0.16f))
                 .clickable(onClick = onAdd),
             contentAlignment = Alignment.Center,
@@ -2251,21 +2350,43 @@ private fun TopReleaseCard(
     /** Null hides the button. */
     onToggleSaved: (() -> Unit)?,
 ) {
-    val shape = remember { RoundedCornerShape(TOP_RELEASE_CORNER).continuous() }
+    val shape = adaptiveShape(TOP_RELEASE_CORNER)
     // Concentric with the panel: its corner less the inset the sleeve sits at.
-    val coverShape = remember { RoundedCornerShape(TOP_RELEASE_CORNER - TOP_RELEASE_INSET).continuous() }
+    val coverShape = adaptiveShape(TOP_RELEASE_CORNER - TOP_RELEASE_INSET)
     val haptics = rememberHaptics()
+    val duotone = LocalDuotoneTheme.current
     val hasButton = onToggleSaved != null && saved != null
+    val cardFill = if (duotone.isCustomTheme) duotone.background else Color.White.copy(alpha = LIGHT_FILL_ALPHA)
+    val cardBorder = if (duotone.isCustomTheme) duotone.primary else Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = ARTIST_CONTENT_GUTTER)
             .padding(bottom = 22.dp)
+            .then(
+                if (duotone.isCustomTheme) {
+                    Modifier
+                        .padding(end = 3.dp, bottom = 3.dp)
+                        .drawBehind {
+                            val shadowOffset = 3.dp.toPx()
+                            drawDitherFill(
+                                inkColor = duotone.primary,
+                                paperColor = duotone.background,
+                                tone = 0.45f,
+                                cellSize = 2.dp,
+                                topLeft = Offset(shadowOffset, shadowOffset),
+                                size = this.size,
+                            )
+                        }
+                } else {
+                    Modifier
+                },
+            )
             // A light veil rather than the dark glass: Apple's containers read
             // slightly white against the page, and a dark panel reads as a hole.
             .clip(shape)
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), shape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), shape)
+            .background(cardFill, shape)
+            .border(if (duotone.isCustomTheme) 1.5.dp else 1.dp, cardBorder, shape)
             .clip(shape)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .padding(
@@ -2283,7 +2404,13 @@ private fun TopReleaseCard(
                 .size(96.dp)
                 .clip(coverShape)
                 .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_COVER_EDGE_ALPHA), coverShape)
-                .background(palette.elevated),
+                .background(palette.elevated)
+                .inkSurface(
+                    surface = InkSurface.COVER,
+                    revealKey = null,
+                    dynamicPrimaryArgb = palette.accent.toArgb(),
+                    dynamicBackgroundArgb = palette.background.toArgb(),
+                ),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -2317,13 +2444,14 @@ private fun TopReleaseCard(
             )
         }
         if (onToggleSaved != null && saved != null) {
+            val addShape = adaptiveCircleShape()
             Spacer(Modifier.width(10.dp))
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+                    .clip(addShape)
+                    .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), addShape)
+                    .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), addShape)
                     .clickable {
                         haptics.play(if (saved) Haptic.ToggleOff else Haptic.ToggleOn)
                         onToggleSaved()
@@ -2394,9 +2522,15 @@ private fun SectionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .thumbnailBorder(RoundedCornerShape(10.dp))
-                .background(palette.elevated),
+                .clip(adaptiveShape(10.dp))
+                .thumbnailBorder(adaptiveShape(10.dp))
+                .background(palette.elevated)
+                .inkSurface(
+                    surface = InkSurface.COVER,
+                    revealKey = null,
+                    dynamicPrimaryArgb = palette.accent.toArgb(),
+                    dynamicBackgroundArgb = palette.background.toArgb(),
+                ),
         )
         Spacer(Modifier.height(8.dp))
         Text(

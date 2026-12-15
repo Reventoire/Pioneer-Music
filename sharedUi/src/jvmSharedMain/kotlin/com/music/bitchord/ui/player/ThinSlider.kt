@@ -36,14 +36,20 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.MixBlend
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -104,10 +110,34 @@ fun ThinSlider(
      * are — see [vibrantChrome]. The colours are then the dodge's ink.
      */
     vibrant: Boolean = false,
+    /** Stipple-inspired Bayer 4x4 dithered high-contrast bar with zero transparency. */
+    ditherStyled: Boolean = false,
+    /** Animates the Bayer wave inside the played region when playing or dragging. */
+    isPlaying: Boolean = false,
 ) {
+    val contrast = LocalPlayerContrastTheme.current
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val effectiveIdleHeight = if (ditherStyled) maxOf(idleHeight, 10.dp) else idleHeight
+    val effectiveActiveHeight = if (ditherStyled) maxOf(activeHeight, 14.dp) else activeHeight
     var dragging by remember { mutableStateOf(false) }
+    val waveActive = ditherStyled && (isPlaying || dragging)
+    val wavePhase = if (waveActive && !reduceAnimation) {
+        val transition = rememberInfiniteTransition(label = "ditherBarWave")
+        val anim by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "ditherBarPhase",
+        )
+        anim
+    } else {
+        0f
+    }
     val height by animateDpAsState(
-        targetValue = if (dragging) activeHeight else idleHeight,
+        targetValue = if (dragging) effectiveActiveHeight else effectiveIdleHeight,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow,
@@ -190,73 +220,93 @@ fun ThinSlider(
             Modifier
                 .fillMaxWidth()
                 .height(height)
-                .vibrantChrome(vibrant),
+                .vibrantChrome(vibrant && !ditherStyled),
         ) {
-            val radius = CornerRadius(size.height / 2f)
-            drawRoundRect(color = inactiveColor, cornerRadius = radius)
-            // Between the two track colours, and drawn *under* the played fill:
-            // once the playhead reaches the window the transition is no longer
-            // upcoming, and the ordinary progress colour taking it over is what
-            // says so.
-            //
-            // Feathered at both ends rather than drawn as a capsule of its own:
-            // a blend has no hard edge in time, so the marker shouldn't either.
-            // It is painted across the bar's own capsule, so its ends dissolve
-            // into the track instead of sitting on it as a second pill.
-            shownWindow?.takeIf { windowAlpha > 0f }?.let { window ->
-                val from = size.width * window.start.coerceIn(0f, 1f)
-                val to = size.width * window.endInclusive.coerceIn(0f, 1f)
-                val span = to - from
-                if (span > 0f) {
-                    val feather = (span * WINDOW_FEATHER_SHARE)
-                        .coerceIn(WINDOW_FEATHER_MIN.toPx(), WINDOW_FEATHER_MAX.toPx())
-                        .coerceAtMost(span / 2f)
-                    val f = feather / span
-                    val full = markerColor.alpha * windowAlpha
-                    // Smoothstep down each feather: no slope break where the
-                    // ramp meets the flat middle, so there is no line for the
-                    // eye to catch at either end.
-                    val ramp = (0..WINDOW_FEATHER_STEPS).map { step ->
-                        val t = step / WINDOW_FEATHER_STEPS.toFloat()
-                        t to markerColor.copy(alpha = full * t * t * (3f - 2f * t))
-                    }
-                    val stops = ramp.map { (t, c) -> f * t to c } +
-                        ramp.reversed().map { (t, c) -> 1f - f * t to c }
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(
-                            colorStops = stops.toTypedArray(),
-                            startX = from,
-                            endX = to,
-                        ),
+            val radius = if (ditherStyled) CornerRadius(3.dp.toPx()) else CornerRadius(size.height / 2f)
+            if (ditherStyled) {
+                val cellPx = 2.5.dp.toPx().coerceAtLeast(2f)
+                val clipShapePath = Path().apply {
+                    addRoundRect(RoundRect(0f, 0f, size.width, size.height, radius))
+                }
+                val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
+                val base = value.coerceIn(0f, 1f)
+                val fraction = (base + (1f - base) * cover).coerceIn(0f, 1f)
+                val filled = (size.width * fraction * fillFactor).coerceIn(0f, size.width)
+                clipPath(clipShapePath) {
+                    // Unplayed track: crisp Bayer 4x4 sparse stipple over solid opaque paper
+                    drawBayerDitherRect(
+                        topLeft = Offset.Zero,
                         size = size,
+                        cellPx = cellPx,
+                        inkColor = contrast.ink,
+                        paperColor = contrast.paper,
+                    ) { _, _ -> 0.16f }
+                    // Played region: dense Bayer 4x4 dither + solid playhead bar
+                    if (filled > 0f) {
+                        drawBayerDitherRect(
+                            topLeft = Offset.Zero,
+                            size = Size(filled, size.height),
+                            cellPx = cellPx,
+                            inkColor = contrast.ink,
+                            paperColor = contrast.paper,
+                        ) { nx, ny -> stippleBarWaveTone(nx, ny, phase = wavePhase + fraction, active = waveActive) }
+                        val cursorW = 2.5.dp.toPx()
+                        drawRect(
+                            color = contrast.ink,
+                            topLeft = Offset((filled - cursorW).coerceAtLeast(0f), 0f),
+                            size = Size(cursorW.coerceAtMost(filled), size.height),
+                        )
+                    }
+                }
+                drawRoundRect(
+                    color = contrast.ink,
+                    cornerRadius = radius,
+                    style = Stroke(width = 1.25.dp.toPx()),
+                )
+            } else {
+                drawRoundRect(color = inactiveColor, cornerRadius = radius)
+                shownWindow?.takeIf { windowAlpha > 0f }?.let { window ->
+                    val from = size.width * window.start.coerceIn(0f, 1f)
+                    val to = size.width * window.endInclusive.coerceIn(0f, 1f)
+                    val span = to - from
+                    if (span > 0f) {
+                        val feather = (span * WINDOW_FEATHER_SHARE)
+                            .coerceIn(WINDOW_FEATHER_MIN.toPx(), WINDOW_FEATHER_MAX.toPx())
+                            .coerceAtMost(span / 2f)
+                        val f = feather / span
+                        val full = markerColor.alpha * windowAlpha
+                        val ramp = (0..WINDOW_FEATHER_STEPS).map { step ->
+                            val t = step / WINDOW_FEATHER_STEPS.toFloat()
+                            t to markerColor.copy(alpha = full * t * t * (3f - 2f * t))
+                        }
+                        val stops = ramp.map { (t, c) -> f * t to c } +
+                            ramp.reversed().map { (t, c) -> 1f - f * t to c }
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(
+                                colorStops = stops.toTypedArray(),
+                                startX = from,
+                                endX = to,
+                            ),
+                            size = size,
+                            cornerRadius = radius,
+                        )
+                    }
+                }
+                val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
+                val base = value.coerceIn(0f, 1f)
+                val fraction = base + (1f - base) * cover
+                val filled = size.width * fraction * fillFactor
+                if (filled > 0f) {
+                    val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
+                    drawRoundRect(
+                        color = activeColor.copy(alpha = alpha),
+                        size = Size(
+                            filled.coerceAtLeast(size.height * fillFactor).coerceAtMost(size.width),
+                            size.height,
+                        ),
                         cornerRadius = radius,
                     )
                 }
-            }
-            // While a blend runs the whole bar is the fill, outgoing song and
-            // incoming alike, and it is the fill's opacity that carries the mix:
-            // brightest on each beat, easing down between them over the unplayed
-            // track colour. A drag in progress always shows the finger.
-            val cover = if (dragging) 0f else mixPulse?.cover ?: 0f
-            val base = value.coerceIn(0f, 1f)
-            val fraction = base + (1f - base) * cover
-            // Scaled by [fillFactor]: retracted to nothing while the sheen
-            // runs (two white signals on one bar would read as progress
-            // fighting the wait) and slid back in when the switch lands. The
-            // capsule's minimum width rides the same factor, so the nub at
-            // zero progress retires with the fill instead of sitting as a
-            // dot under the sheen.
-            val filled = size.width * fraction * fillFactor
-            if (filled > 0f) {
-                val alpha = if (dragging) activeColor.alpha else mixPulse?.alpha(activeColor.alpha) ?: activeColor.alpha
-                drawRoundRect(
-                    color = activeColor.copy(alpha = alpha),
-                    size = Size(
-                        filled.coerceAtLeast(size.height * fillFactor).coerceAtMost(size.width),
-                        size.height,
-                    ),
-                    cornerRadius = radius,
-                )
             }
         }
         // Composed only while switching or mixing. The infinite animation therefore costs no

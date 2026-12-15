@@ -4,7 +4,6 @@ import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
@@ -61,6 +60,7 @@ import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.libraryGrid
 import com.music.bitchord.ui.components.librarySkeleton
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
 
 /**
  * The signed-in library: the saved collections, as shelves of cards.
@@ -242,6 +242,11 @@ data class LibraryLink(val item: ShelfItem, val icon: ImageVector, val logo: Dra
  */
 @Composable
 private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Unit) {
+    val duotone = LocalDuotoneTheme.current
+    val primaryTint = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary
+    val textTint = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.onBackground
+    val mutedTint = if (duotone.isCustomTheme) duotone.primary.copy(alpha = 0.6f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f)
+    val dividerColor = if (duotone.isCustomTheme) duotone.primary.copy(alpha = 0.25f) else MaterialTheme.colorScheme.outline
     Column(Modifier.padding(top = 4.dp, bottom = 22.dp)) {
         links.forEachIndexed { index, link ->
             Row(
@@ -258,14 +263,14 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                     Icon(
                         painter = painterResource(link.logo),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground,
+                        tint = textTint,
                         modifier = Modifier.size(LINK_ICON_SIZE),
                     )
                 } else {
                     Icon(
                         imageVector = link.icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = primaryTint,
                         modifier = Modifier.size(LINK_ICON_SIZE),
                     )
                 }
@@ -273,7 +278,7 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                 Text(
                     text = link.item.title,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = textTint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -281,7 +286,7 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                 Icon(
                     imageVector = BitChordIcons.ChevronRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f),
+                    tint = mutedTint,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -289,7 +294,7 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                 HorizontalDivider(
                     modifier = Modifier.padding(start = PAGE_GUTTER + LINK_ICON_SIZE + LINK_ICON_GAP),
                     thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = dividerColor,
                 )
             }
         }

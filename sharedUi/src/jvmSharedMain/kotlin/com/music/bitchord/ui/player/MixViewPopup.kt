@@ -19,6 +19,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,8 +38,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -88,7 +88,11 @@ import coil3.SingletonImageLoader
 import com.music.bitchord.data.settings.MixDeck
 import com.music.bitchord.data.settings.MixTransitionView
 import com.music.bitchord.sharedui.resources.*
+import com.music.bitchord.ui.InkSurfaceSlot
+import com.music.bitchord.ui.LocalInkSurfaceDecorator
 import com.music.bitchord.ui.components.optimizedHazeEffect
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveShape
 import com.music.bitchord.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeState
@@ -102,7 +106,6 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private val PopupShape = RoundedCornerShape(24.dp)
 private val ScrimColor = Color.Black.copy(alpha = 0.6f)
 private val PopupColor = Color(0xFF0D0D0D)
 private val PopupMaxWidth = 480.dp
@@ -165,6 +168,8 @@ internal fun MixViewPopup(
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(visible) { shown = visible }
     val scrimAlpha by animateFloatAsState(if (shown) 1f else 0f, tween(200), label = "mixViewScrim")
+    val isAmoled = LocalIsAmoled.current
+    val popupShape = adaptiveShape(24.dp)
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
 
     Box(
@@ -196,12 +201,14 @@ internal fun MixViewPopup(
                     .widthIn(max = PopupMaxWidth)
                     .fillMaxWidth()
                     .padding(horizontal = 26.dp)
-                    .clip(PopupShape)
+                    .clip(popupShape)
                     .then(
-                        if (reduceDynamicBlur) {
-                            Modifier.background(PopupColor)
-                        } else {
-                            Modifier
+                        when {
+                            isAmoled -> Modifier
+                                .background(Color.Black)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, popupShape)
+                            reduceDynamicBlur -> Modifier.background(PopupColor)
+                            else -> Modifier
                                 .optimizedHazeEffect(
                                     state = hazeState,
                                     style = HazeMaterials.regular(PopupColor),
@@ -299,7 +306,7 @@ private fun skeletonBrush(width: Float, sweep: Float): Brush {
 
 /** A placeholder block, the sweep read in draw so it never recomposes the card. */
 @Composable
-private fun SkeletonBlock(sweep: State<Float>, modifier: Modifier, shape: Shape = RoundedCornerShape(4.dp)) {
+private fun SkeletonBlock(sweep: State<Float>, modifier: Modifier, shape: Shape = adaptiveShape(4.dp)) {
     Box(
         modifier
             .clip(shape)
@@ -316,7 +323,7 @@ private fun DeckHeader(deck: MixDeck, sweep: State<Float>, modifier: Modifier = 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (unknown) {
-            SkeletonBlock(sweep, Modifier.size(46.dp), RoundedCornerShape(6.dp))
+            SkeletonBlock(sweep, Modifier.size(46.dp), adaptiveShape(6.dp))
         } else {
             AsyncImage(
                 model = deck.artworkUrl,
@@ -324,8 +331,17 @@ private fun DeckHeader(deck: MixDeck, sweep: State<Float>, modifier: Modifier = 
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .clip(adaptiveShape(6.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .then(
+                        LocalInkSurfaceDecorator.current.decorate(
+                            slot = InkSurfaceSlot.COVER,
+                            revealKey = null,
+                            isLoaded = true,
+                            primaryColorArgb = null,
+                            backgroundColorArgb = null,
+                        ),
+                    ),
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -399,7 +415,7 @@ private fun DeckNumbers(deck: MixDeck) {
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(adaptiveShape(4.dp))
                         .background(camelot.color)
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
@@ -434,7 +450,7 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
                 .offset(x = panelStart, y = 0.dp)
                 .width(panelWidth)
                 .height(DecksHeight - 20.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(adaptiveShape(14.dp))
                 .background(PanelColor.copy(alpha = 0.85f)),
         )
         Canvas(Modifier.fillMaxSize()) {
@@ -459,7 +475,7 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .offset(x = width * ((BoxStart + BoxEnd) / 2f) - width / 2)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(adaptiveShape(14.dp))
                 .background(ChipColor)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,

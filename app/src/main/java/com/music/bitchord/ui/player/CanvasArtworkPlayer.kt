@@ -66,6 +66,10 @@ import com.music.bitchord.data.Http
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasCache
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.pioneer.graphics.InkSurface
+import com.music.bitchord.pioneer.graphics.InkViewEffectHandle
+import com.music.bitchord.pioneer.graphics.rememberInkViewEffect
+import com.music.bitchord.ui.InkSurfaceSlot
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -225,8 +229,26 @@ internal fun AndroidCanvasArtworkPlayer(
     onStillCaptured: (ImageBitmap?, Long) -> Unit = { _, _ -> },
     onResumed: () -> Unit = {},
     nowPlaying: Boolean = false,
+    inkSurface: InkSurfaceSlot? = InkSurfaceSlot.COVER,
+    inkRevealKey: Any? = null,
+    inkPrimaryArgb: Int? = null,
+    inkBackgroundArgb: Int? = null,
 ) {
     val context = LocalContext.current
+    val targetInkSurface = when (inkSurface) {
+        InkSurfaceSlot.COVER -> InkSurface.COVER
+        InkSurfaceSlot.ARTIST_HEADER -> InkSurface.ARTIST_HEADER
+        InkSurfaceSlot.PLAYER_BACKGROUND -> InkSurface.PLAYER_BACKGROUND
+        null -> null
+    }
+    val inkEffect = targetInkSurface?.let { surface ->
+        rememberInkViewEffect(
+            surface = surface,
+            revealKey = inkRevealKey,
+            dynamicPrimaryArgb = inkPrimaryArgb,
+            dynamicBackgroundArgb = inkBackgroundArgb,
+        )
+    }
 
     var url by remember(canvas) { mutableStateOf(canvas.url) }
     var rendered by remember(canvas) { mutableStateOf(false) }
@@ -628,7 +650,9 @@ internal fun AndroidCanvasArtworkPlayer(
                         reducedMotion?.value != true && systemMotion?.scaleFactor != 0f
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    frame.applyOrganicReveal(view, generation, progress, fadeChanged, outgoingStill)
+                    val didMask = frame.applyOrganicReveal(view, generation, progress, fadeChanged, outgoingStill)
+                    frame.syncInkEffect(view, inkEffect)
+                    didMask
                 } else {
                     if (fadeChanged) view.setRenderEffect(frame.bottomEffect)
                     false
@@ -918,6 +942,10 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
     private var stillFraction = 0f
     private var stillShader: LinearGradient? = null
     private var outgoingEffectApplied = false
+    private var activeBaseEffect: RenderEffect? = null
+    private var baseEffectDirty = false
+    private var appliedInkHandle: InkViewEffectHandle? = null
+    private var appliedInkEnabled = false
 
     @RequiresApi(Build.VERSION_CODES.S)
     fun updateBottomFade(fraction: Float, bounds: IntSize, endPx: Float?) {
@@ -943,14 +971,14 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
         if (generation == null || !view.isHardwareAccelerated || !(progress > 0f && progress < 1f) ||
             bounds.width <= 0 || bounds.height <= 0
         ) {
-            restoreBottomEffect(view, fadeChanged)
+            restoreBottomEffect(fadeChanged)
             return false
         }
         if (outgoingStill != null) {
             if (outgoingMaskFailed || !stillRevealMaskAvailable() || outgoingStill.bounds.width != bounds.width ||
                 outgoingStill.bounds.height !in 1..bounds.height
             ) {
-                restoreBottomEffect(view, fadeChanged)
+                restoreBottomEffect(fadeChanged)
                 return false
             }
             val stillChanged = stillBounds != outgoingStill.bounds || stillFraction != outgoingStill.bottomFade
@@ -961,7 +989,7 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
             }
             val feather = stillShader
             if (feather == null) {
-                restoreBottomEffect(view, fadeChanged)
+                restoreBottomEffect(fadeChanged)
                 return false
             }
             if (!fadeChanged && !stillChanged && outgoingEffectApplied &&
@@ -969,9 +997,8 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
             ) return true
             return runCatching {
                 val mask = outgoingMask ?: OutgoingStillRevealMask().also { outgoingMask = it }
-                view.setRenderEffect(
-                    mask.effect(stillBounds.width.toFloat(), stillBounds.height.toFloat(), progress, generation, bottomShader, feather),
-                )
+                activeBaseEffect = mask.effect(stillBounds.width.toFloat(), stillBounds.height.toFloat(), progress, generation, bottomShader, feather)
+                baseEffectDirty = true
                 outgoingEffectApplied = true
                 revealProgress = progress
                 revealBounds = bounds
@@ -979,12 +1006,12 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
                 true
             }.getOrElse {
                 outgoingMaskFailed = true
-                restoreBottomEffect(view, fadeChanged)
+                restoreBottomEffect(fadeChanged)
                 false
             }
         }
         if (revealFailed) {
-            restoreBottomEffect(view, fadeChanged)
+            restoreBottomEffect(fadeChanged)
             return false
         }
         if (!fadeChanged && !outgoingEffectApplied && progress == revealProgress &&
@@ -994,7 +1021,8 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
             val mask = reveal ?: LiveAutoMixMask().also { reveal = it }
             // Bind to the RenderNode that records drawTextureLayer, preserving its
             // existing bottom gradient without an intermediate image filter.
-            view.setRenderEffect(mask.effect(bounds.width.toFloat(), bounds.height.toFloat(), progress, generation, bottomShader))
+            activeBaseEffect = mask.effect(bounds.width.toFloat(), bounds.height.toFloat(), progress, generation, bottomShader)
+            baseEffectDirty = true
             outgoingEffectApplied = false
             revealProgress = progress
             revealBounds = bounds
@@ -1002,17 +1030,47 @@ private class FadingBottomFrame(context: Context) : FrameLayout(context) {
             true
         }.getOrElse {
             revealFailed = true
-            restoreBottomEffect(view, fadeChanged)
+            restoreBottomEffect(fadeChanged)
             false
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun restoreBottomEffect(view: TextureView, fadeChanged: Boolean) {
+    private fun restoreBottomEffect(fadeChanged: Boolean) {
         if (revealProgress == 0f && !fadeChanged) return
-        view.setRenderEffect(bottomEffect)
+        activeBaseEffect = bottomEffect
+        baseEffectDirty = true
         revealProgress = 0f
         outgoingEffectApplied = false
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    fun syncInkEffect(view: TextureView, inkEffect: InkViewEffectHandle?) {
+        val baseDirty = baseEffectDirty
+        baseEffectDirty = false
+        if (inkEffect != null && inkEffect.isEnabled) {
+            if (baseDirty || appliedInkHandle !== inkEffect || !appliedInkEnabled) {
+                if (appliedInkHandle != null && appliedInkHandle !== inkEffect && appliedInkEnabled) {
+                    appliedInkHandle?.clear(view)
+                }
+                inkEffect.applyTo(view, activeBaseEffect)
+                appliedInkHandle = inkEffect
+                appliedInkEnabled = true
+            }
+        } else {
+            var clearedInk = false
+            if (appliedInkHandle != null) {
+                if (appliedInkEnabled) {
+                    appliedInkHandle?.clear(view)
+                    clearedInk = true
+                }
+                appliedInkHandle = null
+                appliedInkEnabled = false
+            }
+            if (baseDirty || clearedInk) {
+                view.setRenderEffect(activeBaseEffect)
+            }
+        }
     }
 
     fun setTextureOpacity(view: TextureView, opacity: Float) {
@@ -1172,6 +1230,10 @@ private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier
         onStillCaptured = spec.onStillCaptured,
         onResumed = spec.onResumed,
         nowPlaying = spec.nowPlaying,
+        inkSurface = spec.inkSurface,
+        inkRevealKey = spec.inkRevealKey,
+        inkPrimaryArgb = spec.inkPrimaryArgb,
+        inkBackgroundArgb = spec.inkBackgroundArgb,
     )
 }
 

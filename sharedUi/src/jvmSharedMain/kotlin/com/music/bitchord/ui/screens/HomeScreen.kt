@@ -3,6 +3,8 @@ package com.music.bitchord.ui.screens
 import com.music.bitchord.ui.components.trackArtSize
 import com.music.bitchord.ui.components.contextClick
 import com.music.bitchord.ui.AppUi
+import com.music.bitchord.ui.InkSurfaceSlot
+import com.music.bitchord.ui.LocalInkSurfaceDecorator
 import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.DrawableResource
@@ -33,6 +35,7 @@ import com.music.bitchord.ui.components.ShelfRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.adaptiveShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -414,6 +417,7 @@ fun CompactTrackRow(
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val artShape = adaptiveShape(7.dp)
         Box(Modifier.trackArtSize(48.dp, isVideo)) {
             AsyncImage(
                 model = thumbnailUrl.artworkAt(ROW_ART_PX),
@@ -421,9 +425,18 @@ fun CompactTrackRow(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()
-                    .clip(RoundedCornerShape(7.dp))
-                    .thumbnailBorder(RoundedCornerShape(7.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                    .clip(artShape)
+                    .thumbnailBorder(artShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .then(
+                        LocalInkSurfaceDecorator.current.decorate(
+                            slot = InkSurfaceSlot.COVER,
+                            revealKey = null,
+                            isLoaded = true,
+                            primaryColorArgb = null,
+                            backgroundColorArgb = null,
+                        ),
+                    ),
             )
             if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
         }
@@ -790,12 +803,13 @@ fun VideoShelfCard(
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
+        val videoShape = adaptiveShape(12.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(VIDEO_ASPECT)
-                .clip(RoundedCornerShape(12.dp))
-                .thumbnailBorder(RoundedCornerShape(12.dp))
+                .clip(videoShape)
+                .thumbnailBorder(videoShape)
                 .background(placeholderColor),
         ) {
             AsyncImage(
@@ -804,7 +818,17 @@ fun VideoShelfCard(
                 model = item.thumbnailUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(
+                        LocalInkSurfaceDecorator.current.decorate(
+                            slot = InkSurfaceSlot.COVER,
+                            revealKey = null,
+                            isLoaded = true,
+                            primaryColorArgb = null,
+                            backgroundColorArgb = null,
+                        ),
+                    ),
             )
             if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
         }
@@ -854,7 +878,7 @@ internal fun NewShelfCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(adaptiveShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
@@ -906,7 +930,7 @@ private fun ServiceCard(colors: List<Color>, trackKey: String, icon: ImageVector
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(12.dp)),
+            .clip(adaptiveShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
         MeshGradientBackground(
@@ -948,7 +972,7 @@ internal fun ShelfCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp)),
+                        .clip(adaptiveShape(12.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     MeshGradientBackground(
@@ -986,19 +1010,30 @@ internal fun ShelfCard(
                 icon = Icons.Rounded.Storage,
             )
             else -> {
+                val cardShape = adaptiveShape(12.dp)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .thumbnailBorder(RoundedCornerShape(12.dp))
+                        .clip(cardShape)
+                        .thumbnailBorder(cardShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
                     AsyncImage(
                         model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
                         contentDescription = null,
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                LocalInkSurfaceDecorator.current.decorate(
+                                    slot = InkSurfaceSlot.COVER,
+                                    revealKey = null,
+                                    isLoaded = true,
+                                    primaryColorArgb = null,
+                                    backgroundColorArgb = null,
+                                ),
+                            ),
                     )
                     if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
                 }

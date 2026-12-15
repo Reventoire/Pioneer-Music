@@ -19,7 +19,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -146,27 +147,39 @@ fun <T : Any> HeldContextMenu(
     }
 
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val isAmoled = LocalIsAmoled.current
+    val noBlur = reduceDynamicBlur || isAmoled
     val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
     // Plain white or black at half strength, so the blur shows through as
     // frost rather than the surface greys reading as a flat slab over it. With
     // no blur behind there is nothing for that to frost, so the plate firms up
     // to stay legible over the bare scrim.
-    val plate = (if (dark) Color.Black else Color.White).copy(alpha = if (reduceDynamicBlur) 0.85f else 0.5f)
-    val hairline = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
+    val plate = if (isAmoled) {
+        Color.Black
+    } else {
+        (if (dark) Color.Black else Color.White).copy(alpha = if (reduceDynamicBlur) 0.85f else 0.5f)
+    }
+    val hairline = when {
+        isAmoled -> MaterialTheme.colorScheme.outline
+        dark -> Color.White.copy(alpha = 0.10f)
+        else -> Color.Black.copy(alpha = 0.06f)
+    }
+    val borderWidth = if (isAmoled) 1.dp else 0.5.dp
     // The scrim does less work when the blur is there to push the page back,
     // and more when it is the only thing doing it.
     val scrimColor = when {
+        isAmoled -> Color.Black.copy(alpha = 0.72f)
         reduceDynamicBlur && dark -> Color.Black.copy(alpha = 0.62f)
         reduceDynamicBlur -> Color.Black.copy(alpha = 0.36f)
         dark -> Color.Black.copy(alpha = 0.30f)
         else -> Color.Black.copy(alpha = 0.10f)
     }
-    val cardShape = RoundedCornerShape(CARD_RADIUS)
+    val cardShape = adaptiveShape(CARD_RADIUS)
     val platePadding = 8.dp
     // The picture's corners run parallel to the plate's. It is taken inside
     // whatever clip the item had, so a card rounded by a parent comes up
     // square — and a square on a rounded plate reads as cut out of it.
-    val pictureShape = RoundedCornerShape(CARD_RADIUS - platePadding)
+    val pictureShape = adaptiveShape(CARD_RADIUS - platePadding)
 
     val insets = WindowInsets.safeDrawing
     var overlayOffset by remember { mutableStateOf(Offset.Zero) }
@@ -187,7 +200,7 @@ fun <T : Any> HeldContextMenu(
                 Modifier
                     .fillMaxSize()
                     .then(
-                        if (reduceDynamicBlur) {
+                        if (noBlur) {
                             Modifier
                         } else {
                             Modifier.optimizedHazeEffect(
@@ -215,7 +228,7 @@ fun <T : Any> HeldContextMenu(
                     .pointerInput(Unit) {}
                     .clip(cardShape)
                     .background(plate)
-                    .border(0.5.dp, hairline, cardShape)
+                    .border(borderWidth, hairline, cardShape)
                     .then(
                         if (onPreviewClick != null) {
                             Modifier.clickable(enabled = open) { onPreviewClick(menuItem) }
@@ -247,7 +260,7 @@ fun <T : Any> HeldContextMenu(
                     .padding(vertical = 8.dp),
             ) {
                 // Added onto the plate, on a dark one only: see [IosMenuPopover].
-                Column(Modifier.additiveChrome(dark && !plain)) {
+                Column(Modifier.additiveChrome(dark && !plain && !isAmoled)) {
                     actions(menuItem)
                 }
             }

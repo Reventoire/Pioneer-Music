@@ -6,8 +6,11 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.constrain
 import androidx.compose.ui.unit.Constraints
+import com.music.bitchord.ui.graphics.ColorUtils
 import com.music.bitchord.ui.graphics.FADE_CURVE_STOPS
 import com.music.bitchord.ui.graphics.smootherStep
+import com.music.bitchord.ui.InkSurfaceSlot
+import com.music.bitchord.ui.LocalInkSurfaceDecorator
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.sharedui.resources.*
 
@@ -33,6 +36,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -41,6 +45,7 @@ import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -63,6 +68,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.LocalUiShapeStyle
+import com.music.bitchord.ui.theme.UiShapeStyle
+import com.music.bitchord.ui.theme.adaptiveShape
+import com.music.bitchord.ui.theme.uiShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Close
@@ -119,6 +128,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -152,6 +162,7 @@ import com.music.bitchord.ui.components.ExplicitBadge
 import com.music.bitchord.ui.components.VideoThumbnails
 import com.music.bitchord.ui.components.menuAnchor
 import com.music.bitchord.ui.theme.HideStatusBar
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
 import com.music.bitchord.ui.theme.rememberScreenOrientation
 import com.music.bitchord.ui.theme.StatusBarIcons
 import com.music.bitchord.ui.theme.stableStatusBarInsets
@@ -446,7 +457,7 @@ internal object CanvasStills {
 }
 
 /** The player's side margin. Scrollable panels reach back across it. */
-internal val PLAYER_GUTTER = 30.dp
+internal val PLAYER_GUTTER = 16.dp
 /**
  * How wide the player's content is ever allowed to get. A sleeve and a volume
  * slider stretched right across a tablet aren't a bigger player, just a coarser
@@ -571,11 +582,14 @@ private class DockFrame {
      * transition, and an unchanged radius needs no new shape.
      */
     private var cornerRadius = Dp.Unspecified
+    private var cornerStyle = UiShapeStyle.SQUIRCLE
     private var corner: Shape = RectangleShape
+    var shapeStyle: UiShapeStyle = UiShapeStyle.SQUIRCLE
     fun cornerShape(radius: Dp): Shape {
-        if (radius != cornerRadius) {
+        if (radius != cornerRadius || shapeStyle != cornerStyle) {
             cornerRadius = radius
-            corner = RoundedCornerShape(radius)
+            cornerStyle = shapeStyle
+            corner = uiShape(shapeStyle, radius)
         }
         return corner
     }
@@ -601,7 +615,7 @@ private class DockFrame {
 private class LandscapeDockPose(val left: Float, val top: Float, val scale: Float)
 
 /** The placeholder tile's corners — one shape, not a new one every frame it moves. */
-private val TileShape = RoundedCornerShape(8.dp)
+private val TileShape: Shape @Composable get() = adaptiveShape(8.dp)
 
 /** The endpoint of the ordinary sleeve, not the animated clip's current share. */
 internal fun autoMixStaticSleeveShare(fullBleed: Boolean, settledShare: Float, revealing: Boolean): Float =
@@ -990,6 +1004,16 @@ fun NowPlayingScreen(
     // lies beneath the status bar when the player expands to full bleed.
     val artTopLuminance = rememberArtworkTopBandLuminance(remoteArt, ART_PX)
     val artworkStatusScrimAlpha = topBandScrimAlpha(artTopLuminance)
+    val inkArtPalette = rememberArtworkColors(remoteArt)
+    val (inkPrimaryArgb, inkBackgroundArgb) = remember(remoteArt, inkArtPalette) {
+        if (remoteArt == null || inkArtPalette.colors.isEmpty()) {
+            null to null
+        } else {
+            val lightest = inkArtPalette.colors.maxBy { ColorUtils.calculateLuminance(it.toArgb()) }
+            val darkest = inkArtPalette.colors.minBy { ColorUtils.calculateLuminance(it.toArgb()) }
+            lightest.toArgb() to darkest.toArgb()
+        }
+    }
 
     // Media-player convention: the player always owns light status icons. The
     // top treatment below, rather than a window-flag flip per cover, provides
@@ -1007,6 +1031,8 @@ fun NowPlayingScreen(
     // Only sibling backdrop/list sources: queue actions never capture themselves.
     val queueHaze = remember { HazeState() }
     var showAudioPipeline by remember { mutableStateOf(false) }
+    var showSignalPath by remember { mutableStateOf(false) }
+    var inkLook by rememberSaveable { mutableStateOf(InkPlayerLook.INK_MINIMAL) }
     var showCast by remember { mutableStateOf(false) }
     var showAudioOutput by remember { mutableStateOf(false) }
     var showVideoQuality by remember { mutableStateOf(false) }
@@ -1300,7 +1326,7 @@ fun NowPlayingScreen(
     val currentLyricsOffsetOpen by rememberUpdatedState(lyricsOffsetOpen)
     val overlayOpen = remember {
         derivedStateOf {
-            currentMenuOpen() || showAudioPipeline || showCast || showAudioOutput || showVideoQuality ||
+            currentMenuOpen() || showAudioPipeline || showSignalPath || showCast || showAudioOutput || showVideoQuality ||
                 showLyricsProviders || showListenTogetherMembers || lyricsShare != null || currentLyricsOffsetOpen
         }
     }
@@ -1392,6 +1418,8 @@ fun NowPlayingScreen(
     PlayerBackHandler(enabled = showListenTogetherMembers) { showListenTogetherMembers = false }
 
     PlayerBackHandler(enabled = showAudioPipeline) { showAudioPipeline = false }
+
+    PlayerBackHandler(enabled = showSignalPath) { showSignalPath = false }
 
     PlayerBackHandler(enabled = showCast) { showCast = false }
 
@@ -1841,8 +1869,8 @@ fun NowPlayingScreen(
             else -> infoTransition.cancelDrag()
         }
     }
-    val skipSwipeGesture = Modifier.pointerInput(showAudioPipeline, showCast, panelScrolling, controlsLocked, queueOpen) {
-        if (showAudioPipeline || showCast || panelScrolling || queueOpen) return@pointerInput
+    val skipSwipeGesture = Modifier.pointerInput(showAudioPipeline, showSignalPath, showCast, panelScrolling, controlsLocked, queueOpen) {
+        if (showAudioPipeline || showSignalPath || showCast || panelScrolling || queueOpen) return@pointerInput
         var total = 0f
         var acceptsDrag = false
         detectHorizontalDragGestures(
@@ -1960,6 +1988,13 @@ fun NowPlayingScreen(
                 onDismiss = { showAudioPipeline = false },
             )
         }
+        if (showSignalPath) {
+            SignalPathSheet(
+                onDismiss = { showSignalPath = false },
+                onOpenAudioOutput = openAudioOutput,
+                onOpenAudioPipeline = { showAudioPipeline = true },
+            )
+        }
         if (showCast) {
             PlayerPlatform.host.CastDialog(
                 hazeState = playerHaze,
@@ -2064,6 +2099,7 @@ fun NowPlayingScreen(
         }
     }
     val dockFrame = remember { DockFrame() }
+    dockFrame.shapeStyle = LocalUiShapeStyle.current
     // 1 with the player fully open, falling to 0 as the sheet reaches the mini
     // player. Held at 1 — the player exactly as it always was — with no dock,
     // no cover to dock into, or before the sheet's first placement has told
@@ -2263,6 +2299,11 @@ fun NowPlayingScreen(
         chrome = !disableBlendEffects && !videoFullscreen,
         softened = !spotifyCanvasPresentation &&
             (playerTheme == PlayerTheme.DEFAULT || playerTheme == PlayerTheme.LEGACY),
+        contrastTheme = resolvePlayerContrastTheme(
+            background = MaterialTheme.colorScheme.background,
+            accent = MaterialTheme.colorScheme.primary,
+            duotone = LocalDuotoneTheme.current,
+        ),
         frost = frost,
         live = spotifyCanvasPresentation,
         // Not the host's ⋯ menu: that takes its own still, of everything.
@@ -2292,10 +2333,12 @@ fun NowPlayingScreen(
                                 ?.let { it.start..it.end },
                             onScrub = onScrub,
                             onScrubFinished = onScrubFinished,
+                            isPlaying = isPlaying,
                         ) {
                             PlaybackQualityLabel(
                                 song = song,
                                 isLoading = isLoading,
+                                onClick = { showSignalPath = true },
                                 modifier = Modifier
                                     .align(Alignment.Center)
                                     .padding(horizontal = 8.dp),
@@ -2391,7 +2434,16 @@ fun NowPlayingScreen(
                             backgroundModifier
                                 .recordBackdrop(backdropLayer)
                                 .hazeSource(playerHaze)
-                                .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier),
+                                .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier)
+                                .then(
+                                    LocalInkSurfaceDecorator.current.decorate(
+                                        slot = InkSurfaceSlot.PLAYER_BACKGROUND,
+                                        revealKey = song.videoId,
+                                        isLoaded = true,
+                                        primaryColorArgb = inkPrimaryArgb,
+                                        backgroundColorArgb = inkBackgroundArgb,
+                                    ),
+                                ),
                         )
                     },
                     artwork = { artworkModifier ->
@@ -2420,6 +2472,9 @@ fun NowPlayingScreen(
                             // Let go of on the way to the mini player, whose
                             // cover sits flat in its bar.
                             shadowFraction = dockT,
+                            inkRevealKey = song.videoId,
+                            inkPrimaryArgb = inkPrimaryArgb,
+                            inkBackgroundArgb = inkBackgroundArgb,
                             modifier = artworkModifier
                                 .then(
                                     if (dock != null) {
@@ -2519,7 +2574,6 @@ fun NowPlayingScreen(
                                     // Faded with the player rather than flown with
                                     // the sleeve: the cover in the bar has none.
                                     .graphicsLayer { alpha = if (panelOpen) 0f else dockFade() },
-                                bestPart = { BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value }) },
                             )
                         }
                     },
@@ -2575,6 +2629,7 @@ fun NowPlayingScreen(
                                     PlaybackQualityLabel(
                                         song = song,
                                         isLoading = isLoading,
+                                        onClick = { showSignalPath = true },
                                         modifier = Modifier
                                             .align(Alignment.Center)
                                             .padding(horizontal = 8.dp),
@@ -2751,7 +2806,16 @@ fun NowPlayingScreen(
                     Modifier
                         .fillMaxSize()
                         .recordBackdrop(backdropLayer)
-                        .hazeSource(playerHaze, zIndex = -1f),
+                        .hazeSource(playerHaze, zIndex = -1f)
+                        .then(
+                            LocalInkSurfaceDecorator.current.decorate(
+                                slot = InkSurfaceSlot.PLAYER_BACKGROUND,
+                                revealKey = song.videoId,
+                                isLoaded = true,
+                                primaryColorArgb = inkPrimaryArgb,
+                                backgroundColorArgb = inkBackgroundArgb,
+                            ),
+                        ),
                 ) {
                     if (legacyMeshBackdrop) {
                         // v1.5's backdrop, restored verbatim: no seam, because the blobs
@@ -2810,6 +2874,13 @@ fun NowPlayingScreen(
                             .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier)
                             .graphicsLayer { alpha = fullArtworkBackdropAlpha },
                     )
+                    if (inkLook == InkPlayerLook.STIPPLE_DITHER && !lyricsOpen && !queueOpen) {
+                        StippleDitherBackdrop(
+                            Modifier
+                                .matchParentSize()
+                                .graphicsLayer { alpha = 0.85f * (1f - p()) },
+                        )
+                    }
                 }
 
                 // Mount once, behind the controls. A known portrait aspect changes the
@@ -2836,12 +2907,21 @@ fun NowPlayingScreen(
                                         scaleY = artScale
                                         translationX = swipeSettle.value
                                         shadowElevation = 10.dp.toPx()
-                                        shape = TileShape
+                                        shape = dockFrame.cornerShape(8.dp)
                                         clip = true
                                     }
                                 }
                                 .then(if (heroMode) Modifier.artworkBottomFade({ 1f }, { HERO_FADE_FRACTION }) else Modifier)
-                                .hazeSource(playerHaze),
+                                .hazeSource(playerHaze)
+                                .then(
+                                    LocalInkSurfaceDecorator.current.decorate(
+                                        slot = InkSurfaceSlot.COVER,
+                                        revealKey = song.videoId,
+                                        isLoaded = true,
+                                        primaryColorArgb = inkPrimaryArgb,
+                                        backgroundColorArgb = inkBackgroundArgb,
+                                    ),
+                                ),
                         )
                     }
                     CanvasPresentationHost(heroClipMounted, standbyClip) { clip, standby ->
@@ -2976,6 +3056,10 @@ fun NowPlayingScreen(
                             },
                             bottomFadeEndPx = if (portrait) with(density) { bottom.toPx() }
                                 else null,
+                            inkSurface = if (fullscreen) InkSurfaceSlot.PLAYER_BACKGROUND else InkSurfaceSlot.COVER,
+                            inkRevealKey = song.videoId,
+                            inkPrimaryArgb = inkPrimaryArgb,
+                            inkBackgroundArgb = inkBackgroundArgb,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .then(
@@ -2993,7 +3077,7 @@ fun NowPlayingScreen(
                 // A subview replaces that hero with the blurred artwork backdrop, so it gets
                 // only a modest floor rather than an opaque status-bar surface.
                 val playerSubviewOpen = lyricsOpen || queueOpen || lyricsOffsetOpen ||
-                    showAudioPipeline || showCast || showAudioOutput || showVideoQuality || showLyricsProviders ||
+                    showAudioPipeline || showSignalPath || showCast || showAudioOutput || showVideoQuality || showLyricsProviders ||
                     lyricsShare != null
                 val topGradientAlpha = if (playerSubviewOpen) {
                     maxOf(artworkStatusScrimAlpha, SUBVIEW_STATUS_SCRIM_MIN_ALPHA)
@@ -3183,8 +3267,8 @@ fun NowPlayingScreen(
                                 .width(38.dp)
                                 .height(5.dp)
                                 .graphicsLayer { alpha = spotifyChromeAlpha }
-                                .shadow(2.dp, RoundedCornerShape(3.dp), clip = false)
-                                .clip(RoundedCornerShape(3.dp))
+                                .shadow(2.dp, adaptiveShape(3.dp), clip = false)
+                                .clip(adaptiveShape(3.dp))
                                 .additiveChrome(LocalPlayerChrome.current)
                                 .background(chromeWhite(0.70f)),
                         )
@@ -3204,6 +3288,16 @@ fun NowPlayingScreen(
                                         .graphicsLayer { alpha = (1f - p()) * spotifyChromeAlpha },
                                 )
                             }
+                        }
+                        WhileShown({ !collapseAlmostDone }) {
+                            InkLookSwitcherPill(
+                                look = inkLook,
+                                onCycleLook = { inkLook = inkLook.next() },
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = PLAYER_GUTTER)
+                                    .graphicsLayer { alpha = (1f - p()) * spotifyChromeAlpha },
+                            )
                         }
                     }
 
@@ -3239,8 +3333,8 @@ fun NowPlayingScreen(
                             // half second lying across a list the finger was already
                             // scrolling.
                             .onGloballyPositioned { dismissBandSpace = it }
-                            .pointerInput(showAudioPipeline, showCast, panelScrolling) {
-                                if (showAudioPipeline || showCast || panelScrolling) return@pointerInput
+                            .pointerInput(showAudioPipeline, showSignalPath, showCast, panelScrolling) {
+                                if (showAudioPipeline || showSignalPath || showCast || panelScrolling) return@pointerInput
                                 awaitEachGesture {
                                     // Unconsumed on purpose, as the blanket version was:
                                     // the collapsed sleeve's own clickable — the way back
@@ -3822,7 +3916,7 @@ fun NowPlayingScreen(
                                         // Its own corners only once it is smaller than
                                         // the sleeve; as the whole card it takes the
                                         // sleeve's clip, as it always did.
-                                        shape = TileShape
+                                        shape = dockFrame.cornerShape(8.dp)
                                         clip = share > 0f
                                     }
                                     .drawWithContent {
@@ -3851,13 +3945,20 @@ fun NowPlayingScreen(
                                     )
                                 }
                             }
+                            val inkCover = LocalInkSurfaceDecorator.current.decorate(
+                                slot = InkSurfaceSlot.COVER,
+                                revealKey = song.videoId,
+                                isLoaded = coverLoaded(),
+                                primaryColorArgb = inkPrimaryArgb,
+                                backgroundColorArgb = inkBackgroundArgb,
+                            )
                             if (gesturePair != null) {
-                                AutoMixGestureCover(art, autoMixFrames, gesturePair) {
+                                AutoMixGestureCover(art, autoMixFrames, gesturePair, modifier = inkCover) {
                                     gesturePair.gestureOutgoing?.image ?: still()?.takeIf { CanvasStills.fresh }?.image
                                 }
                             } else if (heroIncomingStill != null && pair != null) {
                                 AutoMixIncomingStill(
-                                    heroIncomingStill, pair::reveal, pair.generation, polish = !stillMoving,
+                                    heroIncomingStill, pair::reveal, pair.generation, polish = !stillMoving, modifier = inkCover,
                                 )
                             } else AutoMixPlayerCover(
                                 // Decode at the sleeve's *expanded* size, always.
@@ -3892,6 +3993,15 @@ fun NowPlayingScreen(
                                 // [PlayerArtwork.loaded] still flips the moment it does.
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .then(
+                                        LocalInkSurfaceDecorator.current.decorate(
+                                            slot = InkSurfaceSlot.COVER,
+                                            revealKey = song.videoId,
+                                            isLoaded = coverLoaded(),
+                                            primaryColorArgb = inkPrimaryArgb,
+                                            backgroundColorArgb = inkBackgroundArgb,
+                                        ),
+                                    )
                                     .drawWithContent {
                                         if (heroMode && pair?.liveOutgoing == true && !stillTakesOver()) return@drawWithContent
                                         if (staticCanvasMix) {
@@ -3971,12 +4081,16 @@ fun NowPlayingScreen(
                                             refreshFrameEveryMs = if (
                                                 standby || !canvasOwnsAmbient || tabletArtworkBackdrop || lyricsOpen || queueOpen || dockMoving
                                             ) null else meshRefreshMs,
+                                            inkSurface = InkSurfaceSlot.COVER,
+                                            inkRevealKey = song.videoId,
+                                            inkPrimaryArgb = inkPrimaryArgb,
+                                            inkBackgroundArgb = inkBackgroundArgb,
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }
                                     val incoming = autoMixFrames?.incoming
                                     if (gesturePair == null && incoming != null && pair?.liveOutgoing == true && !pair.liveIncoming) {
-                                        AutoMixIncomingStill(incoming, pair::reveal, pair.generation)
+                                        AutoMixIncomingStill(incoming, pair::reveal, pair.generation, modifier = inkCover)
                                     }
                                 }
                             }
@@ -4054,8 +4168,6 @@ fun NowPlayingScreen(
                                                 bannerShown()
                                             }
                                         },
-                                    // Under the stats, or in their place with them off.
-                                    bestPart = { BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value }) },
                                 )
                             }
                         }
@@ -4101,11 +4213,12 @@ fun NowPlayingScreen(
                                 ) {
                                     // Black with a spinner under the picture until
                                     // its first frame lands.
+                                    val videoShape = adaptiveShape(10.dp)
                                     if (!videoRendered) {
                                         VideoLoadingBackdrop(
                                             Modifier
                                                 .fillMaxSize()
-                                                .clip(RoundedCornerShape(10.dp)),
+                                                .clip(videoShape),
                                         )
                                     }
                                     MusicVideoSurface(
@@ -4114,7 +4227,7 @@ fun NowPlayingScreen(
                                         onRenderedChanged = { videoRendered = it },
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .clip(RoundedCornerShape(10.dp)),
+                                            .clip(videoShape),
                                     )
                                     VideoCornerControls(
                                         fullscreen = false,
@@ -4200,21 +4313,27 @@ fun NowPlayingScreen(
                                 SlidingSongInfo(
                                     song = song,
                                     transition = infoTransition,
-                                    modifier = Modifier.additiveChrome(LocalPlayerChrome.current),
+                                    modifier = Modifier
+                                        .clip(adaptiveShape(12.dp))
+                                        .background(LocalPlayerContrastTheme.current.paper)
+                                        .border(1.dp, LocalPlayerContrastTheme.current.ink, adaptiveShape(12.dp))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
                                 ) { infoSong ->
                                     val song = infoSong
+                                    val contrast = LocalPlayerContrastTheme.current
                                     // Stagger each block's artist only if its own title crawls.
                                     var titleOverflowing by remember { mutableStateOf(false) }
                                     val scrolling = scrolls()
-                                    val artistColor = chromeWhite(0.55f)
+                                    val artistColor = contrast.inkMuted
                                     Column {
                                         MarqueeText(
                                             text = song.title,
                                             style = MaterialTheme.typography.titleLarge.copy(
-                                                fontSize = 20.sp,
+                                                fontSize = 19.sp,
                                             ),
-                                            color = Color.White,
+                                            color = contrast.ink,
                                             enabled = scrolling,
+                                            scrambleKey = song.videoId,
                                             // Before the title, in the artist line's
                                             // colour.
                                             leading = if (song.isExplicit == true) {
@@ -4544,11 +4663,18 @@ fun NowPlayingScreen(
                             }
                         },
                     ) {
+                    val deckContrast = LocalPlayerContrastTheme.current
+                    val deckShape = adaptiveShape(18.dp)
                     Column(
                         modifier = Modifier
                             .widthIn(max = PLAYER_MAX_WIDTH)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .clip(deckShape)
+                            .background(deckContrast.paper)
+                            .border(1.25.dp, deckContrast.ink, deckShape)
+                            .padding(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                     // Current lyric, one line, directly above the scrubber. It stays in
                     // the layout — and stays fully visible — whether or not the queue
@@ -4612,6 +4738,38 @@ fun NowPlayingScreen(
                     }
                     }
                     val transitionWindow by PlayerSettings.smartTransitionWindow.collectAsStateWithLifecycle()
+                    if (inkLook == InkPlayerLook.SIGNAL_STUDIO && !lyricsOpen && !queueOpen) {
+                        StudioSignalTelemetryStrip(
+                            onOpenSignalPath = { showSignalPath = true },
+                        )
+                    }
+                    if (inkLook == InkPlayerLook.CLICKWHEEL && !lyricsOpen && !queueOpen) {
+                        InkClickwheelScrubber(
+                            shown = shown,
+                            durationMs = durationMs,
+                            isPlaying = isPlaying,
+                            isLoading = isLoading || audioVersionSwitching,
+                            previousEnabled = !controlsLocked && (hasPrevious || pastRestartPoint),
+                            nextEnabled = !controlsLocked && hasNext,
+                            onScrub = onScrub,
+                            onScrubFinished = onScrubFinished,
+                            onPrevious = onPrevious,
+                            onPlayPause = onPlayPause,
+                            onNext = onNext,
+                            onOpenSignalPath = { showSignalPath = true },
+                        )
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PlaybackQualityLabel(
+                                song = song,
+                                isLoading = isLoading,
+                                onClick = { showSignalPath = true },
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
+                        }
+                    } else {
                     PlayerScrubber(
                         shown = shown,
                         durationMs = durationMs,
@@ -4626,10 +4784,12 @@ fun NowPlayingScreen(
                             ?.let { it.start..it.end },
                         onScrub = onScrub,
                         onScrubFinished = onScrubFinished,
+                        isPlaying = isPlaying,
                     ) {
                         PlaybackQualityLabel(
                             song = song,
                             isLoading = isLoading,
+                            onClick = { showSignalPath = true },
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .padding(horizontal = 8.dp),
@@ -4652,42 +4812,19 @@ fun NowPlayingScreen(
                                 (!spotifyCanvasPresentation || spotifyCanvasControlsOpen || mixing),
                         )
                     }
+                    transport()
                     if (!hideVolumeBar) {
-                        // The transport rides midway between the two blocks it
-                        // separates: the scrubber above it, and the volume bar and
-                        // toggle row below, which sit close enough together to read
-                        // as one. Both of its own gaps take half the spread, so on a
-                        // tall screen it holds the centre rather than drifting up
-                        // under the seek bar.
-                        Spacer(Modifier.height(8.dp + controlSpread / 2))
-                        transport()
-                        Spacer(Modifier.height(12.dp + controlSpread / 2))
                         VolumeRow(
                             value = { volume.level.value },
                             onValueChange = onVolumeChange,
                             onValueChangeFinished = onVolumeChangeFinished,
                         )
-                        // The volume slider already has 13dp below its drawn track.
-                        // Balance that invisible inset with the caption gap below the icons.
-                        Spacer(Modifier.height(6.dp))
-                    } else {
-                        // No volume bar: the transport centres itself in the whole run
-                        // between the scrubber and the bottom row instead. The run is
-                        // exactly as tall as with the bar, so the half-player's height
-                        // never depends on the setting — only where the transport sits.
-                        // The scrubber draws its times 9dp above their slot, which
-                        // leaves that much more visible room above; half of it moves
-                        // from the top gap to the bottom one.
-                        val run = 8.dp + 12.dp + 6.dp + controlSpread + VOLUME_ROW_HEIGHT
-                        val lift = SCRUBBER_LABEL_LIFT / 2
-                        Spacer(Modifier.height(run / 2 - lift))
-                        transport()
-                        Spacer(Modifier.height(run / 2 + lift))
+                    }
                     }
 
                     playerActions()
-                    Spacer(Modifier.height(18.dp))
                     }
+                    Spacer(Modifier.height(6.dp))
                     }
                     }
                     }

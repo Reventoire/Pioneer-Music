@@ -1,15 +1,21 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.icons.SfIcons
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,16 +27,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import com.music.bitchord.ui.components.IosSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,17 +54,22 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,8 +79,16 @@ import com.music.bitchord.data.settings.EqualizerMode
 import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
+import com.music.bitchord.pioneer.dsp.AutoEqCustomProfile
+import com.music.bitchord.pioneer.dsp.AutoEqProfiles
+import com.music.bitchord.pioneer.dsp.AutoEqSourceKind
+import com.music.bitchord.pioneer.dsp.AutoEqTargetProfile
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveShape
+import com.music.bitchord.ui.theme.drawDitherFill
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -101,9 +127,11 @@ fun EqualizerScreen(
     val balance by AppSettings.equalizerBalance.collectAsStateWithLifecycle()
     val bands by AppSettings.equalizerBands.collectAsStateWithLifecycle()
     val preset by AppSettings.equalizerPreset.collectAsStateWithLifecycle()
+    val customAutoEqProfiles by AutoEqProfiles.customProfiles.collectAsStateWithLifecycle()
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
 
     val haptics = rememberHaptics()
+    var showAutoEqImportDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -199,6 +227,27 @@ fun EqualizerScreen(
                             enabled = enabled,
                         )
                     }
+                    AutoEqQuickSection(
+                        bands = bands,
+                        customProfiles = customAutoEqProfiles,
+                        enabled = enabled,
+                        onApplyBuiltIn = { profile ->
+                            haptics.play(Haptic.Select)
+                            AutoEqProfiles.apply(profile)
+                        },
+                        onApplyCustom = { custom ->
+                            haptics.play(Haptic.Select)
+                            AutoEqProfiles.applyCustom(custom)
+                        },
+                        onDeleteCustom = { custom ->
+                            haptics.play(Haptic.Tap)
+                            AutoEqProfiles.deleteCustomProfile(custom.id)
+                        },
+                        onOpenImport = {
+                            haptics.play(Haptic.Tap)
+                            showAutoEqImportDialog = true
+                        },
+                    )
                     SettingsGroup(
                         header = stringResource(R.string.equalizer_bands),
                         footer = stringResource(R.string.equalizer_bands_footer),
@@ -269,6 +318,16 @@ fun EqualizerScreen(
 
         Spacer(Modifier.height(32.dp))
     }
+
+    if (showAutoEqImportDialog) {
+        AutoEqImportDialog(
+            onDismiss = { showAutoEqImportDialog = false },
+            onImported = { custom ->
+                AutoEqProfiles.applyCustom(custom)
+                showAutoEqImportDialog = false
+            },
+        )
+    }
 }
 
 // ---- Tone pad --------------------------------------------------------------
@@ -294,9 +353,16 @@ private fun TonePad(
     onChange: (Int, Int) -> Unit,
 ) {
     val haptics = rememberHaptics()
-    val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val puckColor = MaterialTheme.colorScheme.background
-    val shadowColor = Color.Black.copy(alpha = 0.16f)
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val ink = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary
+    val paper = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.background
+    }
+    val dotColor = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val puckColor = paper
     val steps = EqLayout.TONE_STEPS
 
     // The gesture block below is keyed on something that never changes, so it is
@@ -388,16 +454,19 @@ private fun TonePad(
             inset + usableWidth * (animatedX + steps) / columns,
             inset + usableHeight * (steps - animatedY) / columns,
         )
-        // Three soft rings instead of a blur: a real shadow pass on a view this
-        // small costs more than the circles it would be shading.
-        for (ring in 3 downTo 1) {
-            drawCircle(
-                color = shadowColor.copy(alpha = shadowColor.alpha / ring),
-                radius = inset + ring * 2f,
-                center = puckCentre.copy(y = puckCentre.y + ring),
-            )
-        }
+        drawCircle(
+            color = ink.copy(alpha = 0.28f),
+            radius = inset + 2.dp.toPx(),
+            center = puckCentre.copy(x = puckCentre.x + 1.5.dp.toPx(), y = puckCentre.y + 1.5.dp.toPx()),
+        )
         drawCircle(color = puckColor, radius = inset, center = puckCentre)
+        drawCircle(
+            color = ink,
+            radius = inset,
+            center = puckCentre,
+            style = Stroke(width = 1.5.dp.toPx()),
+        )
+        drawCircle(color = ink, radius = 3.5.dp.toPx(), center = puckCentre)
     }
 }
 
@@ -563,9 +632,15 @@ private fun BandFader(
     onChange: (Float) -> Unit,
 ) {
     val haptics = rememberHaptics()
-    val trackColor = MaterialTheme.colorScheme.outline
-    val fillColor = MaterialTheme.colorScheme.primary
-    val knobColor = MaterialTheme.colorScheme.background
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val ink = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary
+    val paper = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val trackColor = ink.copy(alpha = 0.85f)
     val range = EqLayout.MANUAL_RANGE_DB
     // See [TonePad]: the gesture block outlives the composition that made it.
     // [onChange] too, and that one matters most: the caller's lambda closes
@@ -617,37 +692,55 @@ private fun BandFader(
         val inset = KNOB_RADIUS.toPx()
         val usable = size.height - inset * 2
         val centreY = inset + usable / 2
-        val trackWidth = TRACK_WIDTH.toPx()
+        val trackWidth = (TRACK_WIDTH + 3.dp).toPx()
         val centreX = size.width / 2
         val knobY = inset + usable * (1f - (value / range + 1f) / 2f)
 
+        drawDitherFill(
+            inkColor = ink,
+            paperColor = paper,
+            tone = 0.12f,
+            cellSize = 2.dp,
+            topLeft = Offset(centreX - trackWidth / 2, inset),
+            size = Size(trackWidth, usable),
+        )
+        if (abs(value) > 0.05f) {
+            drawDitherFill(
+                inkColor = ink,
+                paperColor = paper,
+                tone = 0.72f,
+                cellSize = 2.dp,
+                topLeft = Offset(centreX - trackWidth / 2, minOf(centreY, knobY)),
+                size = Size(trackWidth, abs(centreY - knobY)),
+            )
+        }
         drawRoundRect(
             color = trackColor,
             topLeft = Offset(centreX - trackWidth / 2, inset),
             size = Size(trackWidth, usable),
-            cornerRadius = CornerRadius(trackWidth / 2),
+            cornerRadius = CornerRadius(2.dp.toPx()),
+            style = Stroke(width = 1.dp.toPx()),
         )
-        if (abs(value) > 0.05f) {
-            drawRoundRect(
-                color = fillColor,
-                topLeft = Offset(centreX - trackWidth / 2, minOf(centreY, knobY)),
-                size = Size(trackWidth, abs(centreY - knobY)),
-                cornerRadius = CornerRadius(trackWidth / 2),
-            )
-        }
         // The zero line, drawn over the track so it survives a full-scale fill.
         drawLine(
-            color = trackColor.copy(alpha = 0.9f),
+            color = ink,
             start = Offset(centreX - trackWidth, centreY),
             end = Offset(centreX + trackWidth, centreY),
             strokeWidth = 1.dp.toPx(),
         )
         drawCircle(
-            color = Color.Black.copy(alpha = 0.18f),
-            radius = inset + 1.5f,
-            center = Offset(centreX, knobY + 1.5f),
+            color = ink.copy(alpha = 0.25f),
+            radius = inset + 1.dp.toPx(),
+            center = Offset(centreX + 1.dp.toPx(), knobY + 1.dp.toPx()),
         )
-        drawCircle(color = knobColor, radius = inset, center = Offset(centreX, knobY))
+        drawCircle(color = paper, radius = inset, center = Offset(centreX, knobY))
+        drawCircle(
+            color = ink,
+            radius = inset,
+            center = Offset(centreX, knobY),
+            style = Stroke(width = 1.5.dp.toPx()),
+        )
+        drawCircle(color = ink, radius = 2.5.dp.toPx(), center = Offset(centreX, knobY))
     }
 }
 
@@ -698,9 +791,15 @@ private fun BalanceControl(
     onChange: (Float) -> Unit,
 ) {
     val haptics = rememberHaptics()
-    val trackColor = MaterialTheme.colorScheme.outline
-    val fillColor = MaterialTheme.colorScheme.primary
-    val knobColor = MaterialTheme.colorScheme.background
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val ink = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary
+    val paper = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val trackColor = ink.copy(alpha = 0.85f)
     // See [TonePad]: the gesture block outlives the composition that made it.
     val latest by rememberUpdatedState(balance)
     val currentOnChange by rememberUpdatedState(onChange)
@@ -768,29 +867,47 @@ private fun BalanceControl(
             val usable = size.width - inset * 2
             val centreY = size.height / 2
             val centreX = inset + usable / 2
-            val trackHeight = TRACK_WIDTH.toPx()
+            val trackHeight = (TRACK_WIDTH + 3.dp).toPx()
             val knobX = inset + usable * (balance + 1f) / 2f
 
+            drawDitherFill(
+                inkColor = ink,
+                paperColor = paper,
+                tone = 0.12f,
+                cellSize = 2.dp,
+                topLeft = Offset(inset, centreY - trackHeight / 2),
+                size = Size(usable, trackHeight),
+            )
+            if (abs(balance) > 0.004f) {
+                drawDitherFill(
+                    inkColor = ink,
+                    paperColor = paper,
+                    tone = 0.72f,
+                    cellSize = 2.dp,
+                    topLeft = Offset(minOf(centreX, knobX), centreY - trackHeight / 2),
+                    size = Size(abs(centreX - knobX), trackHeight),
+                )
+            }
             drawRoundRect(
                 color = trackColor,
                 topLeft = Offset(inset, centreY - trackHeight / 2),
                 size = Size(usable, trackHeight),
-                cornerRadius = CornerRadius(trackHeight / 2),
+                cornerRadius = CornerRadius(2.dp.toPx()),
+                style = Stroke(width = 1.dp.toPx()),
             )
-            if (abs(balance) > 0.004f) {
-                drawRoundRect(
-                    color = fillColor,
-                    topLeft = Offset(minOf(centreX, knobX), centreY - trackHeight / 2),
-                    size = Size(abs(centreX - knobX), trackHeight),
-                    cornerRadius = CornerRadius(trackHeight / 2),
-                )
-            }
             drawCircle(
-                color = Color.Black.copy(alpha = 0.18f),
-                radius = inset + 1.5f,
-                center = Offset(knobX, centreY + 1.5f),
+                color = ink.copy(alpha = 0.25f),
+                radius = inset + 1.dp.toPx(),
+                center = Offset(knobX + 1.dp.toPx(), centreY + 1.dp.toPx()),
             )
-            drawCircle(color = knobColor, radius = inset, center = Offset(knobX, centreY))
+            drawCircle(color = paper, radius = inset, center = Offset(knobX, centreY))
+            drawCircle(
+                color = ink,
+                radius = inset,
+                center = Offset(knobX, centreY),
+                style = Stroke(width = 1.5.dp.toPx()),
+            )
+            drawCircle(color = ink, radius = 2.5.dp.toPx(), center = Offset(knobX, centreY))
         }
     }
 }
@@ -875,3 +992,343 @@ private const val ZERO_DETENT_DB = 0.6f
 
 /** Same, for the balance trim's own centre. */
 private const val BALANCE_DETENT = 0.04f
+
+@Composable
+private fun AutoEqQuickSection(
+    bands: List<Float>,
+    customProfiles: List<AutoEqCustomProfile>,
+    enabled: Boolean,
+    onApplyBuiltIn: (AutoEqTargetProfile) -> Unit,
+    onApplyCustom: (AutoEqCustomProfile) -> Unit,
+    onDeleteCustom: (AutoEqCustomProfile) -> Unit,
+    onOpenImport: () -> Unit,
+) {
+    val activeBuiltIn = AutoEqProfiles.matching(bands)
+    val activeCustom = AutoEqProfiles.matchingCustom(bands)
+
+    SettingsGroup(
+        header = "AutoEQ Target Profiles",
+        footer = "One-tap headphone/speaker target curves or import AutoEQ .txt files (GraphicEQ or ParametricEQ).",
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = ROW_INSET, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AutoEqTargetProfile.entries.forEach { profile ->
+                    AutoEqChip(
+                        label = profile.displayName,
+                        selected = activeBuiltIn == profile,
+                        enabled = enabled,
+                        onClick = { onApplyBuiltIn(profile) },
+                    )
+                }
+                customProfiles.forEach { custom ->
+                    AutoEqChip(
+                        label = custom.name,
+                        selected = activeCustom?.id == custom.id,
+                        enabled = enabled,
+                        onClick = { onApplyCustom(custom) },
+                        onDelete = { onDeleteCustom(custom) },
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = activeBuiltIn?.displayName
+                        ?: activeCustom?.name
+                        ?: "Select or import a target curve",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(10.dp))
+                StippleDitherButton(
+                    onClick = onOpenImport,
+                    enabled = enabled,
+                    primary = false,
+                    shape = adaptiveShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.UploadFile,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "AutoEQ Import",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoEqChip(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+) {
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val ink = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary
+    val paper = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val shape = adaptiveShape(10.dp)
+
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .drawBehind {
+                drawRect(color = paper)
+                if (selected) {
+                    drawDitherFill(
+                        inkColor = ink,
+                        paperColor = paper,
+                        tone = 0.22f,
+                        cellSize = 2.dp,
+                        topLeft = Offset.Zero,
+                        size = size,
+                    )
+                }
+            }
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) ink else ink.copy(alpha = 0.35f),
+                shape = shape,
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Headphones,
+            contentDescription = null,
+            tint = if (selected) ink else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) ink else MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+        )
+        if (onDelete != null) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Remove profile",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(14.dp)
+                    .clickable(enabled = enabled, onClick = onDelete),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AutoEqImportDialog(
+    onDismiss: () -> Unit,
+    onImported: (AutoEqCustomProfile) -> Unit,
+) {
+    val context = LocalContext.current
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val ink = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary
+    val paper = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+
+    var profileName by remember { mutableStateOf("") }
+    var rawText by remember { mutableStateOf("") }
+    var fileError by remember { mutableStateOf<String?>(null) }
+
+    val filePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.onSuccess { text ->
+            if (text.isNullOrBlank()) {
+                fileError = "Selected file is empty."
+            } else {
+                rawText = text
+                fileError = null
+                if (profileName.isBlank()) {
+                    val lastSegment = uri.lastPathSegment?.substringAfterLast('/')?.substringBeforeLast('.')
+                    if (!lastSegment.isNullOrBlank()) {
+                        profileName = lastSegment
+                    }
+                }
+            }
+        }.onFailure {
+            fileError = "Could not read selected file."
+        }
+    }
+
+    val parsed = remember(rawText, profileName) {
+        AutoEqProfiles.parseAutoEqTxt(rawText, fallbackName = profileName)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = paper,
+        tonalElevation = 0.dp,
+        shape = adaptiveShape(16.dp),
+        title = {
+            Text(
+                text = "Import AutoEQ (.txt)",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Paste GraphicEQ: or ParametricEQ (Filter N: ON PK/LSC/HSC ...) .txt contents, or pick a file.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                StippleDitherButton(
+                    onClick = { filePicker.launch(arrayOf("text/plain", "*/*")) },
+                    primary = false,
+                    shape = adaptiveShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.UploadFile,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Choose .txt File",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                OutlinedTextField(
+                    value = profileName,
+                    onValueChange = { profileName = it },
+                    label = { Text("Profile Name") },
+                    placeholder = { Text("e.g. Sennheiser HD 650") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = rawText,
+                    onValueChange = {
+                        rawText = it
+                        fileError = null
+                    },
+                    label = { Text("AutoEQ .txt Data") },
+                    placeholder = { Text("GraphicEQ: 25 -4.2; 63 -2.0; ...\nOr: Filter 1: ON PK Fc 105 Hz Gain -3.2 dB Q 0.70") },
+                    minLines = 4,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (fileError != null) {
+                    Text(
+                        text = fileError!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else if (rawText.isNotBlank()) {
+                    if (parsed != null) {
+                        val kindLabel = when (parsed.sourceKind) {
+                            AutoEqSourceKind.GRAPHIC_EQ -> "GraphicEQ"
+                            AutoEqSourceKind.PARAMETRIC_EQ -> "ParametricEQ"
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(adaptiveShape(10.dp))
+                                .border(1.dp, ink.copy(alpha = 0.5f), adaptiveShape(10.dp))
+                                .padding(10.dp),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "Detected $kindLabel → 7-Band Curve",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ink,
+                                )
+                                Text(
+                                    text = AutoEqProfiles.formatCurveSummary(parsed.bandsDb),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "No valid GraphicEQ or ParametricEQ filters detected.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            StippleDitherButton(
+                onClick = {
+                    val result = parsed ?: return@StippleDitherButton
+                    val saved = AutoEqProfiles.saveCustomProfile(
+                        name = profileName.ifBlank { "Imported AutoEQ" },
+                        bandsDb = result.bandsDb,
+                    )
+                    onImported(saved)
+                },
+                enabled = parsed != null,
+                primary = true,
+                shape = adaptiveShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "Save & Apply",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}

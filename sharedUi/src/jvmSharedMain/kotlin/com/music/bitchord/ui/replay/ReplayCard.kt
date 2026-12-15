@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.replay
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -40,6 +42,9 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.rememberArtworkColors
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.adaptiveShape
+import com.music.bitchord.ui.theme.drawDitherFill
 import java.util.Locale
 
 /**
@@ -100,13 +105,36 @@ fun ReplayCreditCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = rememberArtworkColors(artworkUrl)
+    val duotone = LocalDuotoneTheme.current
+    val cardShape = adaptiveShape(20.dp)
+    val shadowDepth = 4.dp
     Box(
         modifier = modifier
-            .aspectRatio(CARD_RATIO)
-            .shadow(16.dp, CardShape, clip = false)
-            .clip(CardShape)
-            .clickable(onClick = onClick),
+            .aspectRatio(CARD_RATIO),
     ) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .padding(start = shadowDepth, top = shadowDepth)
+                .clip(cardShape)
+                .drawBehind {
+                    drawDitherFill(
+                        inkColor = duotone.primary,
+                        paperColor = duotone.background,
+                        tone = 0.45f,
+                        cellSize = 2.5.dp,
+                    )
+                },
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(end = shadowDepth, bottom = shadowDepth)
+                .shadow(12.dp, cardShape, clip = false)
+                .clip(cardShape)
+                .border(1.5.dp, duotone.primary, cardShape)
+                .clickable(onClick = onClick),
+        ) {
         MeshGradientBackground(
             palette = palette,
             trackKey = artworkUrl ?: label,
@@ -218,6 +246,7 @@ fun ReplayCreditCard(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -16,10 +16,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -47,7 +48,10 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,6 +60,13 @@ import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.pioneer.gesture.AXIS_LOCK_BIAS
+import com.music.bitchord.pioneer.gesture.GestureAxis
+import com.music.bitchord.pioneer.gesture.classifyGestureAxis
+import com.music.bitchord.pioneer.gesture.isInSystemGestureEdgeZone
+import com.music.bitchord.pioneer.gesture.rememberSystemGestureHorizontalInsetsPx
+import com.music.bitchord.pioneer.graphics.InkSurface
+import com.music.bitchord.pioneer.graphics.inkSurface
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
@@ -67,6 +78,12 @@ import com.music.bitchord.ui.player.rememberPlayerSkipMotion
 import com.music.bitchord.ui.player.PlayerPlayPauseGlyph
 import com.music.bitchord.ui.player.rememberPlayerPlayPauseMotion
 import com.music.bitchord.ui.player.AndroidMusicVideo
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptivePillShape
+import com.music.bitchord.ui.theme.adaptiveShape
+import com.music.bitchord.ui.theme.drawDitherFill
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.core.animateDpAsState
@@ -75,7 +92,6 @@ import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
@@ -144,15 +160,6 @@ private val ART_CORNER = 8.dp
 private val TRACK_SWIPE_THRESHOLD = 72.dp
 
 /**
- * How much further a drag may go sideways than up and still be a pull. A
- * thumb swiping up from the bottom of the screen travels on an arc, and judged
- * level, 1:1, a good share of real pulls came out sideways — too short to skip
- * a track, so they did nothing at all. Steeper than about 34 degrees above
- * level is a pull.
- */
-private const val PULL_BIAS = 1.5f
-
-/**
  * The finger distance over which the bar's own rise slows to about half its
  * starting rate. It is the player that follows the finger; the bar gives a
  * little and then less, so the pull visibly takes hold of something before
@@ -200,8 +207,10 @@ interface MiniPlayerPull {
  * One detector rather than one per axis, so a gesture is decided once, by the
  * way it is heading as it passes the touch slop. Two detectors raced each
  * other to their own axis's slop, and the sideways one was asked first — see
- * [PULL_BIAS] for what that did to pulls. The tap to expand is left to the
- * clickable, and is cancelled by this consuming the drag, as it was before.
+ * [AXIS_LOCK_BIAS] for what that did to pulls. Horizontal drags originating inside
+ * `WindowInsets.systemGestures` edge zones yield to Android predictive back.
+ * The tap to expand is left to the clickable, and is cancelled by this consuming
+ * the drag, as it was before.
  *
  * Under a pull the bar itself rises with it, less and less ([pullLift]), so this goes
  * where the bar's own transforms start: the finger is read outside that lift,
@@ -227,37 +236,64 @@ internal fun Modifier.miniPlayerGestures(
     val currentOnPrevious by rememberUpdatedState(onPrevious)
     val currentLocked by rememberUpdatedState(locked)
     val currentOnBlocked by rememberUpdatedState(onBlocked)
+    val currentEdgeInsets by rememberUpdatedState(rememberSystemGestureHorizontalInsetsPx())
+    val windowInfo = LocalWindowInfo.current
+    val currentViewportWidthPx by rememberUpdatedState(windowInfo.containerSize.width.toFloat())
+    val leftInRootPx = remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
     // Read at draw only, in the layer below: a pull moves the bar without
     // recomposing it.
     val lift = remember { mutableFloatStateOf(0f) }
     val settle = remember { arrayOfNulls<Job>(1) }
-    return pointerInput(Unit) {
-        val trackThreshold = TRACK_SWIPE_THRESHOLD.toPx()
-        val liftEase = PULL_LIFT_EASE.toPx()
-        val maxVelocity = viewConfiguration.maximumFlingVelocity
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            val pointer = down.id
-            // Up to the slop: which way this is heading, or nothing at all.
-            var start: PointerInputChange? = null
-            var vertical = false
-            while (start == null) {
-                val change = awaitPointerEvent().changes.firstOrNull { it.id == pointer }
-                    ?: return@awaitEachGesture
-                // Lifted inside the slop is a tap, and the tap is the clickable's.
-                if (!change.pressed || change.isConsumed) return@awaitEachGesture
-                val moved = change.position - down.position
-                if (moved.getDistance() < viewConfiguration.touchSlop) continue
-                vertical = moved.y < 0f && abs(moved.x) < -moved.y * PULL_BIAS
-                // Downwards has nothing to do on the bar, and nor has a pull
-                // with no player to pull: left as they always were, a drag that
-                // ends inside the bar still counts as its tap.
-                if (!vertical && abs(moved.x) < abs(moved.y)) return@awaitEachGesture
-                if (vertical && currentPull == null) return@awaitEachGesture
-                change.consume()
-                start = change
-            }
+    return onGloballyPositioned { leftInRootPx.floatValue = it.positionInRoot().x }
+        .pointerInput(Unit) {
+            val trackThreshold = TRACK_SWIPE_THRESHOLD.toPx()
+            val liftEase = PULL_LIFT_EASE.toPx()
+            val maxVelocity = viewConfiguration.maximumFlingVelocity
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val pointer = down.id
+                val (edgeLeftPx, edgeRightPx) = currentEdgeInsets
+                val viewportWidth = currentViewportWidthPx.takeIf { it > 0f } ?: size.width.toFloat()
+                val inEdgeZone = isInSystemGestureEdgeZone(
+                    downX = leftInRootPx.floatValue + down.position.x,
+                    viewportWidthPx = viewportWidth,
+                    leftInsetPx = edgeLeftPx.toFloat(),
+                    rightInsetPx = edgeRightPx.toFloat(),
+                )
+                // Up to the slop: which way this is heading, or nothing at all.
+                var start: PointerInputChange? = null
+                var vertical = false
+                while (start == null) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == pointer }
+                        ?: return@awaitEachGesture
+                    // Lifted inside the slop is a tap, and the tap is the clickable's.
+                    if (!change.pressed || change.isConsumed) return@awaitEachGesture
+                    val moved = change.position - down.position
+                    val axis = classifyGestureAxis(
+                        dx = moved.x,
+                        dy = moved.y,
+                        slopPx = viewConfiguration.touchSlop,
+                        bias = AXIS_LOCK_BIAS,
+                    )
+                    when (axis) {
+                        GestureAxis.UNDECIDED -> continue
+                        GestureAxis.VERTICAL -> {
+                            // Downwards has nothing to do on the bar, and nor has a pull
+                            // with no player to pull: left as they always were, a drag that
+                            // ends inside the bar still counts as its tap.
+                            if (moved.y >= 0f || currentPull == null) return@awaitEachGesture
+                            vertical = true
+                        }
+                        GestureAxis.HORIZONTAL -> {
+                            // Yield horizontal drags starting inside system edge zones to predictive back.
+                            if (inEdgeZone) return@awaitEachGesture
+                            vertical = false
+                        }
+                    }
+                    change.consume()
+                    start = change
+                }
             val slopped = start ?: return@awaitEachGesture
 
             if (!vertical) {
@@ -368,6 +404,8 @@ fun MiniPlayer(
     pull: MiniPlayerPull? = null,
     /** False while the expanded player covers this bar. */
     animationsActive: Boolean = true,
+    /** When true, sits inline between corner nav bubbles at 52.dp height with 0.dp outer horizontal padding. */
+    inline: Boolean = false,
     modifier: Modifier = Modifier,
     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)? = null,
 ) {
@@ -380,14 +418,23 @@ fun MiniPlayer(
         active = animationsActive && !isLoading,
         reduceMotion = reduceAnimation,
     )
-    // percent rather than a dp figure, so the corner stays exactly half the
-    // height if the row's contents ever change it — which is what keeps a pill
-    // a pill instead of a rounded rectangle. Same idiom as [FloatingBottomBar]
-    // directly below it, so the two shapes are the same family.
-    val shape = RoundedCornerShape(percent = 50)
+    val isAmoled = LocalIsAmoled.current
+    val duotone = LocalDuotoneTheme.current
+    val shape = adaptivePillShape()
+    val artShape = adaptiveShape(ART_CORNER)
+    val outerHorizontalPadding = if (inline) 0.dp else BAR_GUTTER
+    val innerHorizontalPadding = if (inline) 8.dp else ROW_PADDING_HORIZONTAL
+    val innerVerticalPadding = if (inline) 6.dp else ROW_PADDING_VERTICAL
+    val controlSlotSize = if (inline) 36.dp else GLYPH_SLOT
+    val transportGap = if (inline) 4.dp else TRANSPORT_GAP
+    val barSurface = if (duotone.isCustomTheme) duotone.background else if (isAmoled) Color.Black else MaterialTheme.colorScheme.surface
+    val barBorderColor = if (duotone.isCustomTheme) duotone.primary else duotone.primary.copy(alpha = 0.75f)
+    val primaryTint = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.onBackground
+    val secondaryTint = if (duotone.isCustomTheme) duotone.primary.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         modifier = modifier
-            .padding(horizontal = BAR_GUTTER)
+            .padding(horizontal = outerHorizontalPadding)
+            .then(if (inline) Modifier.height(52.dp) else Modifier)
             // Ahead of the surface, so a pull lifts the whole of it, frost and all.
             .miniPlayerGestures(
                 pull = pull,
@@ -404,8 +451,8 @@ fun MiniPlayer(
             )
             .clip(shape)
             .then(
-                if (reduceDynamicBlur) {
-                    Modifier.background(MaterialTheme.colorScheme.surface)
+                if (duotone.isCustomTheme || isAmoled || reduceDynamicBlur) {
+                    Modifier.background(barSurface)
                 } else {
                     Modifier.optimizedHazeEffect(
                         state = hazeState,
@@ -413,7 +460,11 @@ fun MiniPlayer(
                     )
                 },
             )
-            .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape)
+            .border(
+                if (duotone.isCustomTheme || isAmoled) 1.dp else 0.75.dp,
+                barBorderColor,
+                shape,
+            )
             // Deliberately silent: the whole bar is the target, so it catches
             // stray taps meant for the page behind it, and the sheet rising is
             // its own confirmation. The glyphs on it still buzz.
@@ -423,8 +474,8 @@ fun MiniPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = ROW_PADDING_HORIZONTAL,
-                    vertical = ROW_PADDING_VERTICAL,
+                    horizontal = innerHorizontalPadding,
+                    vertical = innerVerticalPadding,
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -439,8 +490,8 @@ fun MiniPlayer(
                 modifier = Modifier
                     .size(width = artWidth, height = 40.dp)
                     .playerDockArt(dock, ART_CORNER)
-                    .clip(RoundedCornerShape(ART_CORNER))
-                    .thumbnailBorder(RoundedCornerShape(ART_CORNER))
+                    .clip(artShape)
+                    .thumbnailBorder(artShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 MiniPlayerArtwork(song, autoMixArtwork)
@@ -464,32 +515,44 @@ fun MiniPlayer(
                 ExplicitSongTitle(
                     song = song,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = primaryTint,
+                    badgeColor = secondaryTint,
                     fadeOverflow = true,
                 )
                 FadingLine(
                     text = song.artist,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = secondaryTint,
                 )
             }
             if (isLoading) {
-                Box(Modifier.size(GLYPH_SLOT), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(controlSlotSize), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.onBackground,
+                        color = primaryTint,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(SPINNER_SIZE),
                     )
                 }
             } else {
+                val playShape = adaptiveCircleShape()
                 IconButton(
                     onClick = {
                         haptics.play(if (isPlaying) Haptic.Pause else Haptic.Resume)
                         playPauseMotion.onTap()
                         onPlayPause()
                     },
-                    modifier = Modifier.size(GLYPH_SLOT),
+                    modifier = Modifier
+                        .size(controlSlotSize)
+                        .clip(playShape)
+                        .drawBehind {
+                            drawDitherFill(
+                                inkColor = duotone.primary,
+                                paperColor = barSurface,
+                                tone = if (isPlaying) 0.28f else 0.16f,
+                                cellSize = 2.dp,
+                            )
+                        }
+                        .border(1.dp, duotone.primary.copy(alpha = 0.85f), playShape),
                 ) {
                     PlayerPlayPauseGlyph(
                         motion = playPauseMotion,
@@ -498,12 +561,12 @@ fun MiniPlayer(
                         playPainter = rememberVectorPainter(Icons.Rounded.PlayArrow),
                         pausePainter = rememberVectorPainter(Icons.Rounded.Pause),
                         contentDescription = stringResource(if (isPlaying) R.string.pause else R.string.play),
-                        tint = MaterialTheme.colorScheme.onBackground,
+                        tint = primaryTint,
                         modifier = Modifier.size(GLYPH_SIZE),
                     )
                 }
             }
-            Spacer(Modifier.width(TRANSPORT_GAP))
+            Spacer(Modifier.width(transportGap))
             // Faded and inert rather than removed while the host holds the
             // controls, so the bar keeps its shape — see [controlsLocked].
             IconButton(
@@ -513,11 +576,11 @@ fun MiniPlayer(
                     onNext()
                 },
                 enabled = !controlsLocked,
-                modifier = Modifier.size(GLYPH_SLOT),
+                modifier = Modifier.size(controlSlotSize),
             ) {
                 MiniPlayerNextGlyph(
                     motion = nextMotion,
-                    tint = MaterialTheme.colorScheme.onBackground
+                    tint = primaryTint
                         .copy(alpha = if (controlsLocked) 0.3f else 1f),
                 )
             }
@@ -528,7 +591,9 @@ fun MiniPlayer(
 @Composable
 internal fun MiniPlayerArtwork(song: Song, autoMixArtwork: (@Composable (String?, Modifier) -> Unit)?) {
     val model = rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX)
-    val modifier = Modifier.fillMaxSize()
+    val modifier = Modifier
+        .fillMaxSize()
+        .inkSurface(surface = InkSurface.COVER, revealKey = song.videoId)
     if (autoMixArtwork != null) {
         autoMixArtwork(model, modifier)
     } else {

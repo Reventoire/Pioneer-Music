@@ -153,6 +153,11 @@ import com.music.bitchord.data.sources.SourceResolver
 import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.TrackMatcher
+import com.music.bitchord.pioneer.PioneerFlags
+import com.music.bitchord.pioneer.domain.BitChordTrackStreamResolver
+import com.music.bitchord.pioneer.domain.StreamResolutionException
+import com.music.bitchord.pioneer.domain.StreamResolutionPolicy
+import com.music.bitchord.pioneer.domain.resolveUri
 import com.music.bitchord.playback.smart.AutomixAnalysisSource
 import com.music.bitchord.playback.smart.VersionAudioAligner
 import com.music.bitchord.ui.player.discardBlockedAutoMixAmbient
@@ -1540,6 +1545,82 @@ class PlaybackService : MediaLibraryService() {
                 }
         }
 
+        val pioneerStreamResolver = BitChordTrackStreamResolver(
+            resolveSourceViaLegacy = { configId, trackId, target, pickedMix ->
+                SourceResolver.resolve(
+                    configId = configId,
+                    trackId = trackId,
+                    target = target,
+                    pickedMix = pickedMix,
+                )
+            },
+            resolveYouTubeFallback = { target ->
+                SourceResolver.youtubeFallback(target)
+            },
+            resolveWatchWithPriority = { videoId, target ->
+                when (val won = resolveWithModulePriority(videoId = videoId, target = target)) {
+                    is Resolved.Module -> BitChordTrackStreamResolver.WatchPriorityResult.Substitute(won.stream)
+                    is Resolved.YouTube -> BitChordTrackStreamResolver.WatchPriorityResult.YouTube(won.url)
+                }
+            },
+            forcedUpgradeLookup = { uriStr -> QualityUpgrade.forcedStream(Uri.parse(uriStr)) },
+            isAuditioningUpgrade = { videoId -> QualityUpgrade.isAuditioning(videoId) },
+            cachedChoiceLookup = { videoId ->
+                StreamChoice.of(videoId)?.let { it to StreamChoice.isSubstitute(videoId) }
+            },
+            awaitGate = { mediaId -> DirectSourceGate.awaitOpen(mediaId) },
+            onDirectYouTubeRequested = { videoId ->
+                QualityUpgrade.forget(videoId)
+                StreamChoice.forget(videoId)
+                NerdStats.clearDeclared(videoId)
+            },
+            onChoiceResolved = { videoId, resolved, substituted ->
+                StreamChoice.remember(videoId, resolved.toSourceStream(), substituted = substituted)
+            },
+            onSourceResolved = { mediaId, trackParam, resolved, isUpgradeAudition ->
+                if (isUpgradeAudition) return@BitChordTrackStreamResolver
+                val format = resolved.toStreamFormat()
+                val sourceName = resolved.sourceDisplayName.ifBlank { "Source" }
+                if (trackParam != null) {
+                    NerdStats.onSourceStream(mediaId ?: trackParam, format, sourceName)
+                    if (mediaId != null) NerdStats.recordSource(mediaId, sourceName)
+                    NerdStats.recordSource(trackParam, sourceName)
+                } else if (mediaId != null) {
+                    if (format != StreamFormat()) {
+                        NerdStats.onSourceStream(mediaId, format, sourceName)
+                    }
+                    NerdStats.recordSource(mediaId, sourceName)
+                }
+            },
+            onWatchCacheHeldByYouTube = { videoId, uriStr ->
+                val parsedUri = Uri.parse(uriStr)
+                if (QualityUpgrade.couldStillUpgrade(videoId, parsedUri)) {
+                    val pending = QualityUpgrade.settledForLess(
+                        mediaId = videoId,
+                        target = SourceResolver.targetIn(parsedUri),
+                        playing = NerdStats.pickedBitrateKbps(videoId)?.let { StreamFormat(kbps = it) },
+                    )
+                    if (!pending) NerdStats.onLosslessRaceEnd(videoId)
+                }
+            },
+            onCachedChoiceReused = { videoId, uriStr, serving, isSubstitute ->
+                val parsedUri = Uri.parse(uriStr)
+                if (!DirectSourceGate.isActive() &&
+                    isSubstitute &&
+                    serving.format.isLossless != true &&
+                    QualityUpgrade.couldStillUpgrade(videoId, parsedUri)
+                ) {
+                    val pending = QualityUpgrade.settledForLess(
+                        mediaId = videoId,
+                        target = SourceResolver.targetIn(parsedUri),
+                        playing = serving.format,
+                        servedBy = serving.sourceConfigId,
+                    )
+                    if (!pending) NerdStats.onLosslessRaceEnd(videoId)
+                }
+            },
+        )
+
         val streamResolver = ResolvingDataSource.Resolver { dataSpec ->
             // Which track everything below is for, said once, because none of
             // it would otherwise know: this runs on ExoPlayer's loader thread
@@ -1550,6 +1631,30 @@ class PlaybackService : MediaLibraryService() {
             // usually *not* the one playing, which is exactly why the lines
             // have to say. See [TrackLog.about].
             val about = TrackLog.about(mediaIdIn(dataSpec.uri))
+            if (PioneerFlags.useUnifiedResolverFacade) {
+                if (dataSpec.uri.authority != "source" && dataSpec.uri.getQueryParameter("v") == null) {
+                    return@Resolver dataSpec
+                }
+                val cacheKey = dataSpec.key ?: AudioCache.cacheKeyOf(dataSpec.uri)
+                val resolved = runBlocking(about) {
+                    pioneerStreamResolver.resolveUri(
+                        uri = dataSpec.uri,
+                        cacheKey = cacheKey,
+                        policy = StreamResolutionPolicy.Default.copy(
+                            totalTimeoutMs = RESOLVE_TIMEOUT_MS,
+                        ),
+                    )
+                }.getOrElse { error ->
+                    val unwrapped = (error as? StreamResolutionException)?.cause ?: error
+                    throw (unwrapped as? StreamResolver.PermanentlyUnplayableException)
+                        ?: (error as? java.io.IOException)
+                        ?: java.io.IOException(error.message ?: "Stream resolution failed", error)
+                }
+                return@Resolver dataSpec.buildUpon()
+                    .setUri(Uri.parse(resolved.uri))
+                    .setHttpRequestHeaders(resolved.headers)
+                    .build()
+            }
             // A source-backed track is resolved by whichever source can serve
             // it, which is not necessarily the one it was queued from — see
             // [SourceResolver.resolve]. Handled ahead of the YouTube path

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -24,8 +25,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -37,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.ui.graphics.fadingEdges
 import com.music.bitchord.ui.player.PlayerSettings
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.adaptivePillShape
+import com.music.bitchord.ui.theme.drawDitherFill
 import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
@@ -71,22 +75,23 @@ fun PillSegmentedControl(
     val density = LocalDensity.current
     val style = MaterialTheme.typography.labelMedium
     val measurer = rememberTextMeasurer()
-    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-    val trackColor = TRACK_FILL.copy(alpha = if (light) LIGHT_TRACK_ALPHA else DARK_TRACK_ALPHA)
-    val pillColor = if (light) Color.White else DARK_PILL
-    val labelColor = if (light) Color.Black else Color.White
+    val duotone = LocalDuotoneTheme.current
+    val trackShape = adaptivePillShape()
+    val pillShape = adaptivePillShape()
+    val pillColor = duotone.primary
+    val selectedLabelColor = duotone.background
+    val unselectedLabelColor = duotone.primary
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val selected = selectedIndex.takeIf { it in options.indices }
 
+    val shadowDepth = 3.dp
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(TrackShape)
-            .background(trackColor),
+        modifier = modifier.fillMaxWidth(),
     ) {
         val inset = with(density) { TRACK_PADDING.toPx() }
         val labelPadding = with(density) { LABEL_PADDING.toPx() }
-        val viewport = constraints.maxWidth.toFloat()
+        val shadowPx = with(density) { shadowDepth.toPx() }
+        val viewport = (constraints.maxWidth.toFloat() - shadowPx).coerceAtLeast(1f)
         val room = viewport - inset * 2f
         val natural = remember(options, style, measurer, density) {
             options.map { label ->
@@ -119,73 +124,95 @@ fun PillSegmentedControl(
             placed[0] = true
         }
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .then(
-                    if (scrolls) {
-                        // Out at whichever edge has more beyond it, deepening as
-                        // that edge's overflow grows to a fade's width.
-                        val fadePx = with(density) { EDGE_FADE.toPx() }
-                        Modifier
-                            .fadingEdges(
-                                EDGE_FADE,
-                                start = { scroll.value / fadePx },
-                                end = { (scroll.maxValue - scroll.value) / fadePx },
-                            )
-                            .horizontalScroll(scroll)
-                    } else {
-                        Modifier
-                    },
-                ),
-        ) {
+        Box(Modifier.fillMaxWidth()) {
             Box(
                 Modifier
-                    .width(with(density) { contentWidth.toDp() })
-                    .padding(vertical = TRACK_PADDING),
-            ) {
-                if (selected != null) {
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            // Read here rather than in composition, so the slide
-                            // relays this box out and recomposes nothing.
-                            .layout { measurable, constraints ->
-                                val width = pillWidth.roundToInt().coerceAtLeast(0)
-                                val placeable = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
-                                layout(constraints.maxWidth, constraints.maxHeight) {
-                                    placeable.place(pillStart.roundToInt(), 0)
-                                }
-                            }
-                            .clip(PillShape)
-                            .background(pillColor),
-                    )
-                }
-                options.forEachIndexed { index, label ->
-                    Box(
-                        modifier = Modifier
-                            .atX(starts[index])
-                            .width(with(density) { widths[index].toDp() })
-                            .clickable(
-                                enabled = enabled && index !in disabled,
-                                interactionSource = null,
-                                indication = null,
-                            ) {
-                                if (index != selected) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSelect(index)
-                                }
-                            }
-                            .padding(vertical = LABEL_VERTICAL_PADDING),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = style,
-                            color = if (index in disabled) labelColor.copy(alpha = DISABLED_LABEL_ALPHA) else labelColor,
-                            maxLines = 1,
-                            softWrap = false,
+                    .matchParentSize()
+                    .padding(start = shadowDepth, top = shadowDepth)
+                    .clip(trackShape)
+                    .drawBehind {
+                        drawDitherFill(
+                            inkColor = duotone.primary,
+                            paperColor = duotone.background,
+                            tone = 0.55f,
+                            cellSize = 2.dp,
                         )
+                    },
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(end = shadowDepth, bottom = shadowDepth)
+                    .clip(trackShape)
+                    .background(duotone.background)
+                    .border(1.5.dp, duotone.primary, trackShape)
+                    .then(
+                        if (scrolls) {
+                            // Out at whichever edge has more beyond it, deepening as
+                            // that edge's overflow grows to a fade's width.
+                            val fadePx = with(density) { EDGE_FADE.toPx() }
+                            Modifier
+                                .fadingEdges(
+                                    EDGE_FADE,
+                                    start = { scroll.value / fadePx },
+                                    end = { (scroll.maxValue - scroll.value) / fadePx },
+                                )
+                                .horizontalScroll(scroll)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Box(
+                    Modifier
+                        .width(with(density) { contentWidth.toDp() })
+                        .padding(vertical = TRACK_PADDING),
+                ) {
+                    if (selected != null) {
+                        Box(
+                            Modifier
+                                .matchParentSize()
+                                // Read here rather than in composition, so the slide
+                                // relays this box out and recomposes nothing.
+                                .layout { measurable, constraints ->
+                                    val width = pillWidth.roundToInt().coerceAtLeast(0)
+                                    val placeable = measurable.measure(Constraints.fixed(width, constraints.maxHeight))
+                                    layout(constraints.maxWidth, constraints.maxHeight) {
+                                        placeable.place(pillStart.roundToInt(), 0)
+                                    }
+                                }
+                                .clip(pillShape)
+                                .background(pillColor)
+                                .border(1.dp, duotone.primary, pillShape),
+                        )
+                    }
+                    options.forEachIndexed { index, label ->
+                        val labelColor = if (index == selected) selectedLabelColor else unselectedLabelColor
+                        Box(
+                            modifier = Modifier
+                                .atX(starts[index])
+                                .width(with(density) { widths[index].toDp() })
+                                .clickable(
+                                    enabled = enabled && index !in disabled,
+                                    interactionSource = null,
+                                    indication = null,
+                                ) {
+                                    if (index != selected) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelect(index)
+                                    }
+                                }
+                                .padding(vertical = LABEL_VERTICAL_PADDING),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = style,
+                                color = if (index in disabled) labelColor.copy(alpha = DISABLED_LABEL_ALPHA) else labelColor,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }

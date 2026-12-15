@@ -14,25 +14,34 @@ import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.components.PAGE_GUTTER
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptiveShape
+import com.music.bitchord.ui.theme.drawDitherFill
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ScrollState
 import androidx.compose.material.icons.Icons
@@ -58,6 +67,7 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Translate
@@ -119,8 +129,13 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.positionChanged
 import kotlin.math.abs
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -171,10 +186,16 @@ import com.music.bitchord.data.sources.DeviceCodecs
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.settings.ThemeMode
+import com.music.bitchord.ui.theme.UiShapeStyle
+import com.music.bitchord.ui.theme.adaptiveShape
 import com.music.bitchord.data.settings.AppFont
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.stats.Backup
 import com.music.bitchord.playback.AudioCache
+import com.music.bitchord.pioneer.dsp.AutoEqProfiles
+import com.music.bitchord.pioneer.dsp.AutoEqTargetProfile
+import com.music.bitchord.pioneer.graphics.InkSettingsStore
+import com.music.bitchord.pioneer.graphics.statusLabel
 import com.music.bitchord.ui.player.fullBleedArtworkAvailable
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -228,6 +249,10 @@ fun SettingsScreen(
     onOpenSection: (SettingsCategory) -> Unit = {},
     /** Opens a choice with more options than its row can show, as a page. */
     onOpenChoice: (SettingsChoiceKind) -> Unit = {},
+    /** Opens the live INK Shader Studio screen under Appearance. */
+    onInkVisuals: () -> Unit = {},
+    /** Opens the Context Profiles screen under Playback. */
+    onContextProfiles: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -253,10 +278,8 @@ fun SettingsScreen(
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
-    val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
-    val progressiveBlur by AppSettings.progressiveBlur.collectAsStateWithLifecycle()
-    val liquidGlassSupported = isGlassSupported()
+    val uiShapeStyle by AppSettings.uiShapeStyle.collectAsStateWithLifecycle()
+    val homeGridRows by AppSettings.homeGridRows.collectAsStateWithLifecycle()
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
     val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsStateWithLifecycle()
@@ -272,6 +295,9 @@ fun SettingsScreen(
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
+    val inkVisualState by InkSettingsStore.state.collectAsStateWithLifecycle()
+    val equalizerEnabled by AppSettings.equalizerEnabled.collectAsStateWithLifecycle()
+    val equalizerBands by AppSettings.equalizerBands.collectAsStateWithLifecycle()
     val sessionId by AppSettings.audioSessionId.collectAsStateWithLifecycle()
     val outputPcmMode by AppSettings.outputPcmMode.collectAsStateWithLifecycle()
     val preferUsbDac by AppSettings.preferUsbDac.collectAsStateWithLifecycle()
@@ -358,6 +384,7 @@ fun SettingsScreen(
     var confirmDeleteAutomixModel by remember { mutableStateOf(false) }
     var showPerformanceWarning by remember { mutableStateOf(false) }
     var showPerformanceConfirmation by remember { mutableStateOf(false) }
+    var showAutoEqDialog by remember { mutableStateOf(false) }
     val backupScope = rememberCoroutineScope()
 
     val batterySettingsLauncher = rememberLauncherForActivityResult(
@@ -466,7 +493,7 @@ fun SettingsScreen(
                 onQueryChange = { searchQuery = it },
                 onSubmit = {},
                 placeholder = stringResource(R.string.settings_search_hint),
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 4.dp),
             )
 
             SearchableSettingsGroup(search) {
@@ -484,7 +511,7 @@ fun SettingsScreen(
                                     model = url,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(ICON_SIZE).clip(CircleShape),
+                                    modifier = Modifier.size(ICON_SIZE).clip(adaptiveCircleShape()),
                                 )
                             }
                         },
@@ -1023,6 +1050,33 @@ fun SettingsScreen(
                     )
                 }
             }
+            val autoEqTitle = "AutoEQ Target Profiles"
+            val activeAutoEq = AutoEqProfiles.matching(equalizerBands)
+            row(autoEqTitle, "autoeq", "auto eq", "harman", "target", "profile", "headphone", "speaker", "curve", "eq") {
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = Icons.Rounded.Headphones,
+                        title = autoEqTitle,
+                        subtitle = activeAutoEq?.let { "${it.displayName} · ${it.subtitle}" }
+                            ?: "Apply curated 7-band headphone & speaker target curves",
+                        value = when {
+                            !equalizerEnabled -> stringResource(R.string.off)
+                            activeAutoEq != null -> activeAutoEq.displayName
+                            else -> "Custom"
+                        },
+                        onClick = { showAutoEqDialog = true },
+                    )
+                }
+            }
+            val contextProfilesTitle = "Context Profiles"
+            row(contextProfilesTitle, "context", "profile", "bluetooth", "dac", "usb", "prewarm", "auto") {
+                SettingsRow(
+                    icon = Icons.Rounded.Usb,
+                    title = contextProfilesTitle,
+                    subtitle = "Auto-load playlists, EQ & crossfade per audio device",
+                    onClick = onContextProfiles,
+                )
+            }
         }
 
         if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
@@ -1116,13 +1170,51 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.APPEARANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.appearance)) {
+            val inkStudioTitle = "INK Shader Studio"
+            row(inkStudioTitle, "ink", "shader", "dither", "halftone", "whirlpool", "bayer", "agsl") {
+                SettingsRow(
+                    icon = SfIcons.Appearance,
+                    title = inkStudioTitle,
+                    subtitle = "GPU dither, halftone dots & cover reveal animations",
+                    value = inkVisualState.statusLabel(),
+                    onClick = onInkVisuals,
+                )
+            }
             val themeTitle = stringResource(R.string.theme)
-            row(themeTitle, "dark mode", "light mode") {
+            row(themeTitle, "dark mode", "light mode", "amoled", "black") {
                 SettingsRow(icon = Icons.Rounded.Brightness4, title = themeTitle)
                 SegmentedControl(
                     options = ThemeMode.entries.map { it.localizedLabel() },
                     selectedIndex = ThemeMode.entries.indexOf(theme),
                     onSelect = { AppSettings.setThemeMode(ThemeMode.entries[it]) },
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+            }
+            val shapeTitle = "UI Shape"
+            row(shapeTitle, "shape", "corner", "rounded", "soft", "squircle", "square") {
+                SettingsRow(
+                    icon = SfIcons.Appearance,
+                    title = shapeTitle,
+                    subtitle = "Corner geometry applied across every UI surface",
+                )
+                SegmentedControl(
+                    options = UiShapeStyle.entries.map { it.localizedLabel() },
+                    selectedIndex = UiShapeStyle.entries.indexOf(uiShapeStyle),
+                    onSelect = { AppSettings.setUiShapeStyle(UiShapeStyle.entries[it]) },
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+            }
+            val homeGridRowsTitle = "Home Grid Rows"
+            row(homeGridRowsTitle, "home", "grid", "rows", "pinned", "layout") {
+                SettingsRow(
+                    icon = SfIcons.Apps,
+                    title = homeGridRowsTitle,
+                    subtitle = "Number of rows shown per page on the Home grid",
+                )
+                SegmentedControl(
+                    options = listOf("2 Rows", "3 Rows"),
+                    selectedIndex = if (homeGridRows == 3) 1 else 0,
+                    onSelect = { AppSettings.setHomeGridRows(if (it == 1) 3 else 2) },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }
@@ -1180,51 +1272,6 @@ fun SettingsScreen(
                     },
                     onClick = { AppSettings.setDisableBlendEffects(!disableBlendEffects) },
                 )
-            }
-            val liquidGlassTitle = stringResource(R.string.liquid_glass)
-            row(liquidGlassTitle, "glass", "blur") {
-                SettingsRow(
-                    icon = SfIcons.AutoAwesome,
-                    title = liquidGlassTitle,
-                    subtitle = stringResource(
-                        if (liquidGlassSupported) {
-                            R.string.liquid_glass_subtitle
-                        } else {
-                            R.string.liquid_glass_unavailable
-                        },
-                    ),
-                    enabled = liquidGlassSupported,
-                    trailing = {
-                        IosSwitch(
-                            checked = liquidGlass,
-                            onCheckedChange = AppSettings::setLiquidGlass,
-                            enabled = liquidGlassSupported,
-                        )
-                    },
-                    onClick = { AppSettings.setLiquidGlass(!liquidGlass) },
-                )
-            }
-            // One line each, like Direct Source Stream under Sources, and only
-            // while Liquid Glass is on: they qualify the glass rather than standing
-            // on their own. Progressive Blur has its own switch because it costs
-            // frames of its own. Reduce dynamic blur turns it off.
-            if (liquidGlass && liquidGlassSupported) {
-                val glassPerformanceTitle = stringResource(R.string.glass_performance)
-                row(glassPerformanceTitle, "glass", "performance", "refraction", "frosted", "lag", divided = false) {
-                    SettingsSubRow(
-                        title = glassPerformanceTitle,
-                        checked = glassPerformance,
-                        onCheckedChange = AppSettings::setGlassPerformance,
-                    )
-                }
-                val progressiveBlurTitle = stringResource(R.string.progressive_blur)
-                row(progressiveBlurTitle, "blur", "status bar", "top", divided = false) {
-                    SettingsSubRow(
-                        title = progressiveBlurTitle,
-                        checked = progressiveBlur,
-                        onCheckedChange = AppSettings::setProgressiveBlur,
-                    )
-                }
             }
             // Left out where the player won't honour it: a window too wide for
             // the player to fill and too narrow to stand a page beside it keeps
@@ -1877,7 +1924,7 @@ fun SettingsScreen(
                         Column(
                             modifier = Modifier
                                 .width(84.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(adaptiveShape(16.dp))
                                 .clickable {
                                     selectedIcon = option
                                     AppIcon.apply(context, option)
@@ -1896,7 +1943,7 @@ fun SettingsScreen(
                                     },
                                     modifier = Modifier
                                         .size(68.dp)
-                                        .clip(RoundedCornerShape(22.dp)),
+                                        .clip(adaptiveShape(22.dp)),
                                 )
                             } else {
                                 Image(
@@ -1949,7 +1996,7 @@ fun SettingsScreen(
         if (section == null && searchQuery.isBlank()) {
         Text(
             text = buildAnnotatedString {
-                append("bitchord $version  ")
+                append("Pioneer-Music $version  ")
                 val linkStyles = TextLinkStyles(
                     style = SpanStyle(
                         color = MaterialTheme.colorScheme.primary,
@@ -1981,6 +2028,21 @@ fun SettingsScreen(
                 .padding(top = 24.dp, bottom = 8.dp),
         )
         }
+    }
+
+    if (showAutoEqDialog) {
+        AutoEqProfilesDialog(
+            selected = if (equalizerEnabled) AutoEqProfiles.matching(equalizerBands) else null,
+            onSelect = { profile ->
+                AutoEqProfiles.apply(profile)
+                showAutoEqDialog = false
+            },
+            onOpenEqualizer = {
+                showAutoEqDialog = false
+                onEqualizer()
+            },
+            onDismiss = { showAutoEqDialog = false },
+        )
     }
 
     // Everything in the Cached songs folder goes with it, so say so first.
@@ -2252,13 +2314,18 @@ private fun DownloadQuality.localizedLabel(): String = stringResource(
 )
 
 @Composable
-private fun ThemeMode.localizedLabel(): String = stringResource(
-    when (this) {
-        ThemeMode.SYSTEM -> R.string.system
-        ThemeMode.LIGHT -> R.string.light
-        ThemeMode.DARK -> R.string.dark
-    },
-)
+private fun ThemeMode.localizedLabel(): String = when (this) {
+    ThemeMode.SYSTEM -> stringResource(R.string.system)
+    ThemeMode.LIGHT -> stringResource(R.string.light)
+    ThemeMode.DARK -> stringResource(R.string.dark)
+    ThemeMode.AMOLED -> "AMOLED"
+}
+
+private fun UiShapeStyle.localizedLabel(): String = when (this) {
+    UiShapeStyle.SOFT -> "Soft"
+    UiShapeStyle.SQUIRCLE -> "Squircle"
+    UiShapeStyle.SQUARE -> "Square"
+}
 
 @Composable
 private fun PlayerTheme.localizedLabel(): String = stringResource(
@@ -2354,10 +2421,15 @@ internal fun AccountCard(
                 if (grouped) {
                     Modifier
                 } else {
+                    val shape = GroupShape
+                    val isAmoled = LocalIsAmoled.current
                     Modifier
                         .padding(horizontal = GROUP_INSET)
-                        .clip(GroupShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clip(shape)
+                        .background(if (isAmoled) Color.Black else MaterialTheme.colorScheme.surfaceVariant)
+                        .then(
+                            if (isAmoled) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier,
+                        )
                 },
             )
             .then(
@@ -2370,18 +2442,19 @@ internal fun AccountCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val avatarShape = adaptiveCircleShape()
         if (account?.thumbnailUrl != null) {
             AsyncImage(
                 model = account.thumbnailUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.size(52.dp).clip(CircleShape).thumbnailBorder(CircleShape),
+                modifier = Modifier.size(52.dp).clip(avatarShape).thumbnailBorder(avatarShape),
             )
         } else {
             Box(
                 modifier = Modifier
                     .size(52.dp)
-                    .clip(CircleShape)
+                    .clip(avatarShape)
                     .background(MaterialTheme.colorScheme.outline),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2533,7 +2606,8 @@ private fun bitPerfectSubtitle(mode: BitPerfectMode, status: BitPerfectOutput.St
 
 // ---- Building blocks --------------------------------------------------------
 
-internal val GroupShape = RoundedCornerShape(14.dp)
+internal val GroupShape: androidx.compose.ui.graphics.Shape
+    @Composable get() = adaptiveShape(14.dp)
 internal val GROUP_INSET = 16.dp
 internal val ROW_INSET = 16.dp
 internal val ICON_SIZE = 22.dp
@@ -2660,7 +2734,7 @@ internal fun SettingsPageTitle(text: String) {
         text = text,
         style = MaterialTheme.typography.displayLarge,
         color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 14.dp),
+        modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 8.dp, bottom = 14.dp),
     )
 }
 
@@ -2676,14 +2750,16 @@ internal fun SettingsGroup(
     topSpacing: Dp = 26.dp,
     content: @Composable () -> Unit,
 ) {
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
     if (header != null) {
         Text(
             text = header.uppercase(Locale.ROOT),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(
-                start = GROUP_INSET + 4.dp,
-                end = GROUP_INSET,
+                start = PAGE_GUTTER,
+                end = PAGE_GUTTER,
                 top = 26.dp,
                 bottom = 8.dp,
             ),
@@ -2691,12 +2767,24 @@ internal fun SettingsGroup(
     } else {
         Spacer(Modifier.height(topSpacing))
     }
+    val groupShape = GroupShape
+    val cardBackground = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val cardBorder = when {
+        duotone.isCustomTheme -> duotone.primary.copy(alpha = 0.45f)
+        isAmoled -> MaterialTheme.colorScheme.outline
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = GROUP_INSET)
-            .clip(GroupShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .padding(horizontal = PAGE_GUTTER)
+            .clip(groupShape)
+            .background(cardBackground)
+            .border(1.dp, cardBorder, groupShape),
     ) {
         content()
     }
@@ -2706,8 +2794,8 @@ internal fun SettingsGroup(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(
-                start = GROUP_INSET + 4.dp,
-                end = GROUP_INSET + 4.dp,
+                start = PAGE_GUTTER,
+                end = PAGE_GUTTER,
                 top = 8.dp,
             ),
         )
@@ -2924,7 +3012,7 @@ internal fun Badge(text: String) {
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
+            .clip(adaptiveShape(5.dp))
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
@@ -2940,8 +3028,7 @@ internal fun Chevron() {
     )
 }
 
-/** A continuous setting: label and current value on one line, track beneath. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A continuous setting: label and current value on one line, Stipple Bayer 4x4 dithered track beneath. */
 @Composable
 internal fun SliderRow(
     icon: ImageVector,
@@ -2953,12 +3040,7 @@ internal fun SliderRow(
     steps: Int,
     subtitle: String? = null,
 ) {
-    val colors = SliderDefaults.colors(
-        thumbColor = MaterialTheme.colorScheme.primary,
-        activeTrackColor = MaterialTheme.colorScheme.primary,
-        inactiveTrackColor = MaterialTheme.colorScheme.outline,
-    )
-    Column(Modifier.padding(start = ROW_INSET, end = ROW_INSET, top = 12.dp, bottom = 4.dp)) {
+    Column(Modifier.padding(start = ROW_INSET, end = ROW_INSET, top = 12.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = icon,
@@ -2988,24 +3070,186 @@ internal fun SliderRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Slider(
+        StippleDitherSlider(
             value = sliderValue,
             onValueChange = onSliderValue,
             valueRange = valueRange,
             steps = steps,
-            colors = colors,
-            // Bare track: the step ticks and the end-stop dot are noise when the
-            // value is already spelled out on the line above.
-            track = { state ->
-                SliderDefaults.Track(
-                    sliderState = state,
-                    colors = colors,
-                    drawStopIndicator = null,
-                    drawTick = { _, _ -> },
+            modifier = Modifier.padding(start = ICON_SIZE + ICON_GAP, top = 4.dp),
+        )
+    }
+}
+
+/**
+ * Stipple Bayer 4x4 dither-styled slider using [LocalDuotoneTheme] ink/paper colors,
+ * crisp 1.dp–1.5.dp borders, and an offset dithered thumb shadow.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun StippleDitherSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+    steps: Int = 0,
+    enabled: Boolean = true,
+) {
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val ink = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary
+    val paper = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val trackShape = adaptiveShape(6.dp)
+    val thumbShape = adaptiveShape(5.dp)
+
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1e-5f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        valueRange = valueRange,
+        steps = steps,
+        enabled = enabled,
+        colors = SliderDefaults.colors(
+            thumbColor = paper,
+            activeTrackColor = ink,
+            inactiveTrackColor = paper,
+        ),
+        thumb = {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .drawBehind {
+                        drawDitherFill(
+                            inkColor = ink,
+                            paperColor = paper,
+                            tone = 0.45f,
+                            cellSize = 2.dp,
+                            topLeft = Offset(2.dp.toPx(), 2.dp.toPx()),
+                            size = size,
+                        )
+                    }
+                    .clip(thumbShape)
+                    .background(paper)
+                    .border(1.5.dp, ink, thumbShape),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(6.dp)
+                        .clip(adaptiveShape(2.dp))
+                        .background(ink),
+                )
+            }
+        },
+        track = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(12.dp)
+                    .clip(trackShape)
+                    .border(1.dp, ink.copy(alpha = 0.85f), trackShape)
+                    .drawBehind {
+                        val activeW = (size.width * fraction).coerceIn(0f, size.width)
+                        if (activeW > 0f) {
+                            drawDitherFill(
+                                inkColor = ink,
+                                paperColor = paper,
+                                tone = 0.72f,
+                                cellSize = 2.dp,
+                                topLeft = Offset.Zero,
+                                size = Size(activeW, size.height),
+                            )
+                        }
+                        if (activeW < size.width) {
+                            drawDitherFill(
+                                inkColor = ink,
+                                paperColor = paper,
+                                tone = 0.12f,
+                                cellSize = 2.dp,
+                                topLeft = Offset(activeW, 0f),
+                                size = Size(size.width - activeW, size.height),
+                            )
+                        }
+                    },
+            )
+        },
+        modifier = modifier,
+    )
+}
+
+/**
+ * Stipple Bayer 4x4 dither-styled action button with crisp 1.dp–1.5.dp border and offset dithered shadow.
+ */
+@Composable
+internal fun StippleDitherButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = true,
+    enabled: Boolean = true,
+    shape: Shape = adaptiveShape(12.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+    content: @Composable RowScope.() -> Unit,
+) {
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val ink = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary
+    val paper = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val shiftPx = if (pressed) 2f else 0f
+
+    val containerColor = if (primary) ink else paper
+    val contentColor = if (primary) paper else ink
+    val borderWidth = 1.5.dp
+
+    Box(
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.45f)
+            .padding(end = 3.dp, bottom = 3.dp)
+            .drawBehind {
+                val shadowOffset = 3.dp.toPx()
+                drawDitherFill(
+                    inkColor = ink,
+                    paperColor = paper,
+                    tone = 0.48f,
+                    cellSize = 2.dp,
+                    topLeft = Offset(shadowOffset, shadowOffset),
+                    size = size,
                 )
             },
-            modifier = Modifier.padding(start = ICON_SIZE + ICON_GAP),
-        )
+    ) {
+        Row(
+            modifier = Modifier
+                .offset { IntOffset(shiftPx.roundToInt(), shiftPx.roundToInt()) }
+                .clip(shape)
+                .background(containerColor)
+                .border(borderWidth, ink, shape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides contentColor,
+            ) {
+                content()
+            }
+        }
     }
 }
 
@@ -3295,4 +3539,137 @@ internal fun <T> ChoiceGroup(
             }
         }
     }
+}
+
+/**
+ * Pure `#000000` AMOLED zero-blur modal dialog for picking a curated 7-band
+ * [AutoEqTargetProfile] curve.
+ */
+@Composable
+private fun AutoEqProfilesDialog(
+    selected: AutoEqTargetProfile?,
+    onSelect: (AutoEqTargetProfile) -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val haptics = LocalHapticFeedback.current
+    val containerColor = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val accentColor = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary
+    val itemShape = adaptiveShape(12.dp)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = containerColor,
+        tonalElevation = 0.dp,
+        title = {
+            Text(
+                text = "AutoEQ Target Profiles",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AutoEqTargetProfile.entries.forEach { profile ->
+                    val isSelected = profile == selected
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(itemShape)
+                            .background(if (isAmoled || duotone.isCustomTheme) containerColor else MaterialTheme.colorScheme.surface)
+                            .then(
+                                if (isSelected) {
+                                    Modifier.drawBehind {
+                                        drawDitherFill(
+                                            inkColor = accentColor,
+                                            paperColor = containerColor,
+                                            tone = 0.14f,
+                                            cellSize = 2.dp,
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .border(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) accentColor else MaterialTheme.colorScheme.outline,
+                                shape = itemShape,
+                            )
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(profile)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = profile.displayName,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            Text(
+                                text = profile.subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = AutoEqProfiles.formatCurveSummary(profile),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                        }
+                        if (isSelected) {
+                            Spacer(Modifier.width(10.dp))
+                            Icon(
+                                SfIcons.Check,
+                                contentDescription = stringResource(R.string.selected),
+                                tint = accentColor,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            StippleDitherButton(
+                onClick = onOpenEqualizer,
+                primary = true,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "7-Band EQ",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            StippleDitherButton(
+                onClick = onDismiss,
+                primary = false,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.cancel),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        },
+    )
 }

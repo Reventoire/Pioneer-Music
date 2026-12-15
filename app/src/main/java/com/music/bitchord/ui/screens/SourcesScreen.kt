@@ -12,8 +12,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.music.bitchord.playback.audio.LosslessOutput
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,8 +60,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptivePillShape
+import com.music.bitchord.ui.theme.drawDitherFill
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -822,13 +833,21 @@ private fun SourceRow(
                 .weight(1f)
                 .alpha(if (dimmed) 0.4f else 1f),
         ) {
-            Text(
-                text = config.displayName,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = config.displayName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(8.dp))
+                SourceHealthPill(config = config, health = health)
+            }
             // Read off the stored manifest, so it can still be set while the
             // addon is down or waiting on a lossless output. One line whatever
             // the label's length, so it adds the same height to every addon;
@@ -971,6 +990,69 @@ private fun AudioQuality.localizedLabel(): String = stringResource(
         AudioQuality.LOSSLESS -> R.string.lossless
     },
 )
+
+@Composable
+private fun SourceHealthPill(
+    config: SourceConfig,
+    health: SourceHealth?,
+) {
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val ink = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary
+    val paper = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val (label, isActive, isError) = when {
+        !config.enabled -> Triple("Disabled", false, false)
+        !config.isComplete -> Triple("Setup", false, true)
+        health is SourceHealth.Ok -> Triple("Ready", true, false)
+        health is SourceHealth.Rejected -> Triple("Rejected", false, true)
+        health is SourceHealth.Unreachable -> Triple("Offline", false, true)
+        config.kind.needsServer -> Triple("Checking", false, false)
+        else -> Triple("Active", true, false)
+    }
+    val pillShape = adaptivePillShape()
+    val borderColor = if (isError && !duotone.isCustomTheme) MaterialTheme.colorScheme.error else ink
+    val containerColor = when {
+        isError && !duotone.isCustomTheme -> MaterialTheme.colorScheme.errorContainer
+        isActive -> ink
+        else -> paper
+    }
+    val textColor = when {
+        isError && !duotone.isCustomTheme -> MaterialTheme.colorScheme.onErrorContainer
+        isActive -> paper
+        else -> ink
+    }
+    Box(
+        modifier = Modifier
+            .padding(end = 2.dp, bottom = 2.dp)
+            .drawBehind {
+                val offsetPx = 2.dp.toPx()
+                drawDitherFill(
+                    inkColor = borderColor,
+                    paperColor = paper,
+                    tone = 0.45f,
+                    cellSize = 2.dp,
+                    topLeft = Offset(offsetPx, offsetPx),
+                    size = size,
+                )
+            }
+            .clip(pillShape)
+            .background(containerColor)
+            .border(1.5.dp, borderColor, pillShape)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = textColor,
+            maxLines = 1,
+        )
+    }
+}
 
 /** The second line of a row: what this source is, or what is wrong with it. */
 @Composable

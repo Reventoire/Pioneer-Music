@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.theme.LocalIsAmoled
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeProgressive
@@ -82,6 +83,7 @@ fun TopFadeBlur(
     pageColor: Color,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalIsAmoled.current) return
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -129,8 +131,8 @@ fun TopBarBlur(
     modifier: Modifier = Modifier,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    // FrostedTopBar supplies the solid surface when dynamic blur is reduced.
-    if (reduceDynamicBlur) return
+    // FrostedTopBar supplies the solid surface when dynamic blur is reduced or AMOLED is active.
+    if (reduceDynamicBlur || LocalIsAmoled.current) return
 
     Box(
         modifier = modifier

@@ -78,8 +78,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -123,6 +121,9 @@ import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptivePillShape
 import kotlin.math.roundToInt
 
 /** Hoisted so the default is one stable lambda rather than a new one per call. */
@@ -1152,6 +1153,7 @@ private fun Modifier.animateEnterExitTab(
             }
         }
 
+        val isAmoled = LocalIsAmoled.current
         graphicsLayer {
             alpha = animatedAlpha
             // Null at rest, rather than a zero-radius BlurEffect. A layer holding
@@ -1161,7 +1163,7 @@ private fun Modifier.animateEnterExitTab(
             // pay for a blur of nothing — on a bar that is on screen the whole
             // time the app is.
             renderEffect =
-                if (animatedBlur > 0f) BlurEffect(animatedBlur, animatedBlur) else null
+                if (!isAmoled && animatedBlur > 0f) BlurEffect(animatedBlur, animatedBlur) else null
         }
     }
 }
@@ -1305,10 +1307,10 @@ object FloatingTabBarDefaults {
      */
     @Composable
     fun shapes(
-        tabBarShape: Shape = RoundedCornerShape(100),
-        tabShape: Shape = RoundedCornerShape(100),
-        standaloneTabShape: Shape = CircleShape,
-        accessoryShape: Shape = RoundedCornerShape(100),
+        tabBarShape: Shape = adaptivePillShape(),
+        tabShape: Shape = adaptivePillShape(),
+        standaloneTabShape: Shape = adaptiveCircleShape(),
+        accessoryShape: Shape = adaptivePillShape(),
     ): FloatingTabBarShapes = FloatingTabBarShapes(
         tabBarShape = tabBarShape,
         tabShape = tabShape,

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.ui.components.MENU_FROST_ALPHA
 import com.music.bitchord.ui.components.MenuFrostDark
 import com.music.bitchord.ui.components.liveMenuFrost
+import com.music.bitchord.ui.theme.LocalIsAmoled
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -82,6 +84,7 @@ internal fun FrostedPlayerFrame(
     chrome: Boolean,
     /** [LocalChromeSoftened], alongside [chrome]. */
     softened: Boolean = false,
+    contrastTheme: PlayerContrastTheme = PlayerContrastTheme(),
     frost: PlayerFrost?,
     live: Boolean,
     /** Read off composition, so a panel opening recomposes nothing here. */
@@ -89,30 +92,32 @@ internal fun FrostedPlayerFrame(
     overlays: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    if (frost != null && !live) {
+    val effectiveFrost = if (LocalIsAmoled.current) null else frost
+    if (effectiveFrost != null && !live) {
         val open by rememberUpdatedState(overlayOpen)
-        LaunchedEffect(frost) {
+        LaunchedEffect(effectiveFrost) {
             snapshotFlow { open() }.collectLatest { up ->
                 if (up) {
-                    frost.capture()
+                    effectiveFrost.capture()
                 } else {
                     // Not until the last panel has played its way out.
                     delay(FROST_RELEASE_DELAY_MS)
-                    frost.release()
+                    effectiveFrost.release()
                 }
             }
         }
     }
     Box(modifier.fillMaxSize()) {
-        val source = if (frost != null) with(frost) { Modifier.frostSource() } else Modifier
+        val source = if (effectiveFrost != null) with(effectiveFrost) { Modifier.frostSource() } else Modifier
         Box(Modifier.fillMaxSize().then(source)) {
             CompositionLocalProvider(
                 LocalPlayerChrome provides chrome,
                 LocalChromeSoftened provides softened,
+                LocalPlayerContrastTheme provides contrastTheme,
                 content = content,
             )
         }
-        CompositionLocalProvider(LocalPlayerFrost provides frost?.takeIf { !live }) {
+        CompositionLocalProvider(LocalPlayerFrost provides effectiveFrost?.takeIf { !live }) {
             overlays()
         }
     }
@@ -135,10 +140,14 @@ fun Modifier.playerMenuSurface(
     /** How much of the charcoal slab covers the frost. */
     slabAlpha: Float = MENU_FROST_ALPHA,
 ): Modifier {
+    val isAmoled = LocalIsAmoled.current
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val frost = LocalPlayerFrost.current
     return clip(shape).then(
         when {
+            isAmoled -> Modifier
+                .background(Color.Black)
+                .border(1.dp, MaterialTheme.colorScheme.outline, shape)
             reduceDynamicBlur || (frost == null && hazeState == null) -> Modifier.background(MenuFrostDark)
             frost != null -> with(frost) { Modifier.frostPanel(shape, MenuFrostDark.copy(alpha = slabAlpha)) }
             else -> Modifier.liveMenuFrost(hazeState!!, MenuFrostDark, slabAlpha)
@@ -154,9 +163,10 @@ fun Modifier.playerMenuSurface(
  */
 @Composable
 fun Modifier.playerBarSurface(shape: Shape, hazeState: HazeState?): Modifier {
+    val isAmoled = LocalIsAmoled.current
     val plain by PlayerSettings.disableBlendEffects.collectAsStateWithLifecycle()
     // Thinner than the menu's 60%: the menu's frost also draws the colour up 1.8×,
     // which haze can't, so the same slab here reads as near-solid charcoal.
     return playerMenuSurface(shape, hazeState, slabAlpha = if (plain) 0.70f else 0.45f)
-        .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape)
+        .then(if (isAmoled) Modifier else Modifier.border(0.5.dp, Color.White.copy(alpha = 0.10f), shape))
 }

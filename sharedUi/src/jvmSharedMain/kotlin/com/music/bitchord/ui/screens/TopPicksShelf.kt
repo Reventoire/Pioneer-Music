@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptiveShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +54,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.ui.AppUi
+import com.music.bitchord.ui.InkSurfaceSlot
+import com.music.bitchord.ui.LocalInkSurfaceDecorator
 import com.music.bitchord.ui.player.CanvasArtworkPlayer
 import com.music.bitchord.ui.player.PlayerSettings
 import androidx.compose.ui.Alignment
@@ -142,7 +146,7 @@ private const val TOP_PICK_FRACTION = 0.60f
 /** Held back on a tablet, so a card doesn't blow up into a poster. */
 private val TOP_PICK_MAX_WIDTH = 280.dp
 
-private val TopPickShape = RoundedCornerShape(12.dp)
+private val TopPickShape: androidx.compose.ui.graphics.Shape @Composable get() = adaptiveShape(12.dp)
 
 private fun topPickWidth(available: Dp): Dp = minOf(available * TOP_PICK_FRACTION, TOP_PICK_MAX_WIDTH)
 
@@ -291,28 +295,35 @@ private fun TopPickCard(
             .longPressMenuClickable(onClick = { onClick(pick, text.title) }, onLongClick = longPress)
             .contextClick(longPress),
     ) {
+        val inkCover = LocalInkSurfaceDecorator.current.decorate(
+            slot = InkSurfaceSlot.COVER,
+            revealKey = null,
+            isLoaded = true,
+            primaryColorArgb = null,
+            backgroundColorArgb = null,
+        )
         val eyebrowColor: Color
         val branded: Boolean
         when (pick.kind) {
             TopPickKind.PERSONAL_STATION -> {
-                PersonalStationArt(Modifier.fillMaxSize())
+                PersonalStationArt(Modifier.fillMaxSize().then(inkCover))
                 eyebrowColor = Color(0xFFFFD2DA)
                 branded = true
             }
             TopPickKind.DISCOVERY_STATION -> {
-                DiscoveryStationArt(Modifier.fillMaxSize())
+                DiscoveryStationArt(Modifier.fillMaxSize().then(inkCover))
                 eyebrowColor = Color(0xFFCDBDFF)
                 branded = true
             }
             TopPickKind.MOOD -> {
                 val style = (pick.mood ?: TopPickMood.FEEL_GOOD).style()
-                MoodArt(pick.mood ?: TopPickMood.FEEL_GOOD, style, Modifier.fillMaxSize())
+                MoodArt(pick.mood ?: TopPickMood.FEEL_GOOD, style, Modifier.fillMaxSize().then(inkCover))
                 eyebrowColor = style.eyebrow
                 branded = true
             }
             TopPickKind.ARTIST_AND_SIMILAR -> {
                 val palette = collagePalette(pick.artistName.orEmpty())
-                ArtistCollageArt(pick.images, palette, Modifier.fillMaxSize())
+                ArtistCollageArt(pick.images, palette, Modifier.fillMaxSize().then(inkCover))
                 eyebrowColor = palette.eyebrow
                 branded = true
             }
@@ -335,7 +346,7 @@ private fun TopPickCard(
                     model = pick.images.firstOrNull().croppedAt(HEADER_ART_PX * 3 / 4, HEADER_ART_PX).whenArtworkReady(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().then(inkCover),
                 )
                 CardMotion(pick.artistMotion(), Modifier.fillMaxSize())
                 // The caption sits on the picture's own darkened foot, as on
@@ -430,6 +441,13 @@ private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSourc
     // would leave the still showing through the clip's own fade, so the still
     // steps out as the clip comes in.
     var covered by remember { mutableFloatStateOf(0f) }
+    val inkCover = LocalInkSurfaceDecorator.current.decorate(
+        slot = InkSurfaceSlot.COVER,
+        revealKey = null,
+        isLoaded = true,
+        primaryColorArgb = null,
+        backgroundColorArgb = null,
+    )
     Box(modifier.background(Color.Black)) {
         AsyncImage(
             model = rememberBlurredBackdrop(url.croppedAt(BACKDROP_SOURCE_PX).whenArtworkReady()),
@@ -438,7 +456,8 @@ private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSourc
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .fillMaxHeight(0.42f),
+                .fillMaxHeight(0.42f)
+                .then(inkCover),
         )
         // Toned down toward the caption, as Apple does, so the white text reads
         // on any cover.
@@ -473,7 +492,8 @@ private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSourc
                         Brush.verticalGradient(0.78f to Color.Black, 1f to Color.Transparent),
                         blendMode = BlendMode.DstIn,
                     )
-                },
+                }
+                .then(inkCover),
         )
         CardMotion(
             motion,
@@ -1607,18 +1627,35 @@ fun MoodGridPage(
 private fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit, modifier: Modifier) {
     val title = stringResource(mood.titleRes())
     Column(modifier.clickable { onClick(mood, title) }) {
+        val tileShape = adaptiveShape(12.dp)
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .thumbnailBorder(RoundedCornerShape(12.dp)),
+                .clip(tileShape)
+                .thumbnailBorder(tileShape),
         ) {
             // Still. A shelf of tiles each breathing on its own loop kept the
             // page under the glass bars redrawing — and the bars' blur with
             // it — for as long as the shelf was in view; the motion is Top
             // Picks' own, one card at a time.
-            MoodArt(mood, mood.style(), Modifier.fillMaxSize(), square = true, still = true)
+            MoodArt(
+                mood,
+                mood.style(),
+                Modifier
+                    .fillMaxSize()
+                    .then(
+                        LocalInkSurfaceDecorator.current.decorate(
+                            slot = InkSurfaceSlot.COVER,
+                            revealKey = null,
+                            isLoaded = true,
+                            primaryColorArgb = null,
+                            backgroundColorArgb = null,
+                        ),
+                    ),
+                square = true,
+                still = true,
+            )
             Icon(
                 painter = painterResource(Res.drawable.ic_logo),
                 contentDescription = null,
@@ -1689,7 +1726,7 @@ private fun ArtistCollageArt(
             val circle = Modifier
                 .offset(x = w * cx - diameter / 2, y = h * cy - diameter / 2)
                 .size(diameter)
-                .clip(CircleShape)
+                .clip(adaptiveCircleShape())
             AsyncImage(
                 model = url.croppedAt(if (d > 0.5f) HEADER_ART_PX else CARD_ART_PX).whenArtworkReady(),
                 contentDescription = null,

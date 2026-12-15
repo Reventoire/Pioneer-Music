@@ -2,6 +2,7 @@ package com.music.bitchord.data.settings
 
 import com.music.bitchord.data.webdav.update
 import com.music.bitchord.ui.components.VideoThumbnails
+import com.music.bitchord.ui.theme.UiShapeStyle
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
@@ -17,6 +18,8 @@ import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.playback.AutoMixVisualFeed
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
+import com.music.bitchord.pioneer.PioneerFlags
+import com.music.bitchord.ui.performance.REFRESH_RATE_AUTO_MAX
 import com.music.bitchord.ui.player.AutoMixArtworkPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -128,7 +131,7 @@ enum class DownloadQuality(
 }
 
 enum class ThemeMode(val label: String) {
-    SYSTEM("System"), LIGHT("Light"), DARK("Dark")
+    SYSTEM("System"), LIGHT("Light"), DARK("Dark"), AMOLED("AMOLED")
 }
 
 /**
@@ -443,8 +446,12 @@ object AppSettings {
     val equalizerPreset = MutableStateFlow(EqualizerPreset.FLAT)
 
     val playbackSpeed = MutableStateFlow(1.0f)
-    val themeMode = MutableStateFlow(ThemeMode.DARK)
+    val themeMode = MutableStateFlow(ThemeMode.AMOLED)
+    val uiShapeStyle = MutableStateFlow(UiShapeStyle.SQUIRCLE)
     val appFont = MutableStateFlow(AppFont.DEFAULT)
+
+    /** Number of rows shown per page in the Pioneer Home grid (2 or 3). */
+    val homeGridRows = MutableStateFlow(DEFAULT_HOME_GRID_ROWS)
 
     /** Keep playing similar music once the queue runs out. */
     val autoplay = MutableStateFlow(true)
@@ -472,16 +479,16 @@ object AppSettings {
 
     /**
      * Whether the welcome pages (party name, then YouTube sign-in) have been
-     * through. Absent rather than true for anyone updating from a build that
-     * had no onboarding, so they get it once too — they have no party name yet.
+     * through. Defaults to [PioneerFlags.skipOnboarding] on fresh installs so
+     * Pioneer-Music launches straight into the playable home surface.
      */
-    val onboardingComplete = MutableStateFlow(false)
+    val onboardingComplete = MutableStateFlow(resolveInitialOnboardingComplete(stored = null))
 
-    /** Requests a sustained high-refresh UI. Off keeps Android's automatic policy. */
-    val highPerformanceMode = MutableStateFlow(false)
+    /** Requests a sustained high-refresh UI. Defaults to [PioneerFlags.autoHighRefreshRate] on fresh installs. */
+    val highPerformanceMode = MutableStateFlow(resolveInitialHighPerformanceMode(stored = null))
 
-    /** Preferred UI refresh rate while [highPerformanceMode] is enabled. */
-    val performanceRefreshRate = MutableStateFlow(DEFAULT_PERFORMANCE_REFRESH_RATE)
+    /** Preferred UI refresh rate while [highPerformanceMode] is enabled, or [REFRESH_RATE_AUTO_MAX]. */
+    val performanceRefreshRate = MutableStateFlow(resolveInitialPerformanceRefreshRate(stored = null))
 
     /** Stop playback when the app is swiped away from the recent apps screen. */
     val stopOnTaskRemoved = MutableStateFlow(true)
@@ -792,7 +799,7 @@ object AppSettings {
     val pinnedPlaylists = MutableStateFlow<List<String>>(emptyList())
 
     /** How many playlists [pinnedPlaylists] can hold at once. */
-    const val MAX_PINNED_PLAYLISTS = 5
+    const val MAX_PINNED_PLAYLISTS = 9
 
     // ── Scrobbling ──────────────────────────────────────────────────────
 
@@ -1099,11 +1106,15 @@ object AppSettings {
         equalizerPreset.value = EqualizerPreset.matching(equalizerBands.value)
         playbackSpeed.value = prefs.getFloat(KEY_SPEED, 1.0f)
         themeMode.value = runCatching {
-            ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "DARK")
-        }.getOrDefault(ThemeMode.DARK)
+            ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: ThemeMode.AMOLED.name)
+        }.getOrDefault(ThemeMode.AMOLED)
+        uiShapeStyle.value = runCatching {
+            UiShapeStyle.valueOf(prefs.getString(KEY_UI_SHAPE, null) ?: UiShapeStyle.SQUIRCLE.name)
+        }.getOrDefault(UiShapeStyle.SQUIRCLE)
         appFont.value = runCatching {
             AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
         }.getOrDefault(AppFont.DEFAULT)
+        homeGridRows.value = prefs.getInt(KEY_HOME_GRID_ROWS, DEFAULT_HOME_GRID_ROWS).coerceIn(2, 3)
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
         repeatMode.value = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
@@ -1111,11 +1122,24 @@ object AppSettings {
         showBestPart.value = prefs.getBoolean(KEY_BEST_PART, true)
         showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, false)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
-        onboardingComplete.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
-        highPerformanceMode.value = prefs.getBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
-        performanceRefreshRate.value = normalizePerformanceRefreshRate(
-            prefs.getInt(KEY_PERFORMANCE_REFRESH_RATE, DEFAULT_PERFORMANCE_REFRESH_RATE),
-        )
+        val storedOnboarding = if (prefs.contains(KEY_ONBOARDING_COMPLETE)) {
+            prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
+        } else {
+            null
+        }
+        onboardingComplete.value = resolveInitialOnboardingComplete(storedOnboarding)
+        val storedHighPerformance = if (prefs.contains(KEY_HIGH_PERFORMANCE_MODE)) {
+            prefs.getBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
+        } else {
+            null
+        }
+        highPerformanceMode.value = resolveInitialHighPerformanceMode(storedHighPerformance)
+        val storedRefreshRate = if (prefs.contains(KEY_PERFORMANCE_REFRESH_RATE)) {
+            prefs.getInt(KEY_PERFORMANCE_REFRESH_RATE, DEFAULT_PERFORMANCE_REFRESH_RATE)
+        } else {
+            null
+        }
+        performanceRefreshRate.value = resolveInitialPerformanceRefreshRate(storedRefreshRate)
         stopOnTaskRemoved.value = prefs.getBoolean(KEY_STOP_ON_TASK_REMOVED, true)
         hideVolumeBar.value = prefs.getBoolean(KEY_HIDE_VOLUME_BAR, false)
         hideStatusBarInPlayer.value = prefs.getBoolean(KEY_HIDE_STATUS_BAR_IN_PLAYER, false)
@@ -1135,9 +1159,9 @@ object AppSettings {
         smartVersionAlignment.value = prefs.getBoolean(KEY_SMART_VERSION_ALIGNMENT, true)
         reduceDynamicBlur.value = prefs.getBoolean(KEY_REDUCE_BLUR, false)
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
-        liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
-        glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
-        progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
+        liquidGlass.value = false
+        glassPerformance.value = false
+        progressiveBlur.value = false
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
             .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
@@ -1550,9 +1574,20 @@ object AppSettings {
         prefs.edit().putString(KEY_THEME, value.name).apply()
     }
 
+    fun setUiShapeStyle(value: UiShapeStyle) {
+        uiShapeStyle.value = value
+        prefs.edit().putString(KEY_UI_SHAPE, value.name).apply()
+    }
+
     fun setAppFont(value: AppFont) {
         appFont.value = value
         prefs.edit().putString(KEY_APP_FONT, value.name).apply()
+    }
+
+    fun setHomeGridRows(rows: Int) {
+        val clamped = rows.coerceIn(2, 3)
+        homeGridRows.value = clamped
+        prefs.edit().putInt(KEY_HOME_GRID_ROWS, clamped).apply()
     }
 
     fun setReduceAnimation(value: Boolean) {
@@ -2408,8 +2443,37 @@ object AppSettings {
 
     private const val DEFAULT_PERFORMANCE_REFRESH_RATE = 120
 
-    private fun normalizePerformanceRefreshRate(value: Int): Int =
-        value.takeIf { it in 50..240 } ?: DEFAULT_PERFORMANCE_REFRESH_RATE
+    internal fun resolveInitialOnboardingComplete(
+        stored: Boolean?,
+        skipOnboarding: Boolean = PioneerFlags.skipOnboarding,
+    ): Boolean = stored ?: skipOnboarding
+
+    internal fun resolveInitialHighPerformanceMode(
+        stored: Boolean?,
+        autoHighRefreshRate: Boolean = PioneerFlags.autoHighRefreshRate,
+    ): Boolean = stored ?: autoHighRefreshRate
+
+    internal fun resolveInitialPerformanceRefreshRate(
+        stored: Int?,
+        autoHighRefreshRate: Boolean = PioneerFlags.autoHighRefreshRate,
+    ): Int {
+        val raw = stored ?: if (autoHighRefreshRate) {
+            REFRESH_RATE_AUTO_MAX
+        } else {
+            DEFAULT_PERFORMANCE_REFRESH_RATE
+        }
+        return normalizePerformanceRefreshRate(raw, autoHighRefreshRate)
+    }
+
+    internal fun normalizePerformanceRefreshRate(
+        value: Int,
+        autoHighRefreshRate: Boolean = PioneerFlags.autoHighRefreshRate,
+    ): Int = when {
+        value == REFRESH_RATE_AUTO_MAX -> REFRESH_RATE_AUTO_MAX
+        value in 50..240 -> value
+        autoHighRefreshRate -> REFRESH_RATE_AUTO_MAX
+        else -> DEFAULT_PERFORMANCE_REFRESH_RATE
+    }
 
     fun normalizeSignatureApiUrl(raw: String): String =
         raw.trim().trimEnd('/').take(500)
@@ -2450,7 +2514,10 @@ object AppSettings {
     private const val KEY_EQ_BANDS = "equalizer_bands"
     private const val KEY_SPEED = "playback_speed"
     private const val KEY_THEME = "theme_mode"
+    private const val KEY_UI_SHAPE = "ui_shape_style"
     private const val KEY_APP_FONT = "app_font"
+    private const val KEY_HOME_GRID_ROWS = "home_grid_rows"
+    const val DEFAULT_HOME_GRID_ROWS = 2
     private const val KEY_AUTOPLAY = "autoplay"
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"
     private const val KEY_REPEAT_MODE = "repeat_mode"

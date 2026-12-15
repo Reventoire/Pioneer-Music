@@ -19,8 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.adaptiveShape
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
@@ -903,7 +904,9 @@ internal fun ActionRow(
         )
         return
     }
-    val foreground = MaterialTheme.colorScheme.onBackground
+    val duotone = LocalDuotoneTheme.current
+    val foreground = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.onBackground
+    val resolvedAccent = if (duotone.isCustomTheme) duotone.primary else accent
     val alpha = if (enabled) 1f else 0.4f
     Row(
         modifier = Modifier
@@ -930,7 +933,7 @@ internal fun ActionRow(
             Text(
                 text = value,
                 style = MaterialTheme.typography.bodyLarge,
-                color = accent.copy(alpha = alpha),
+                color = resolvedAccent.copy(alpha = alpha),
                 maxLines = 1,
             )
         }
@@ -976,14 +979,15 @@ internal fun SheetTrackHeader(
             .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val artShape = adaptiveShape(8.dp)
         AsyncImage(
             model = song.artworkAt(ROW_ART_PX),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .trackArtSize(52.dp, song.isVideo)
-                .clip(RoundedCornerShape(8.dp))
-                .thumbnailBorder(RoundedCornerShape(8.dp))
+                .clip(artShape)
+                .thumbnailBorder(artShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         )
         Spacer(Modifier.width(14.dp))

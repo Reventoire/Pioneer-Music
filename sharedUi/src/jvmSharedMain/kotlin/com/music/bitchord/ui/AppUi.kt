@@ -2,6 +2,7 @@ package com.music.bitchord.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.settings.LibrarySort
 import kotlinx.coroutines.flow.StateFlow
@@ -61,3 +62,31 @@ object AppUi {
  * refresh nobody asked for — so the desktop switches it off.
  */
 val LocalPullToRefreshEnabled = staticCompositionLocalOf { true }
+
+/**
+ * Target artwork surface categories exposed by `:sharedUi` for optional
+ * platform-provided INK GPU shader styling.
+ */
+enum class InkSurfaceSlot { COVER, ARTIST_HEADER, PLAYER_BACKGROUND }
+
+/**
+ * Pure multiplatform-safe hook allowing Android (`:app`) to supply AGSL
+ * [Modifier] decorators to shared UI artwork surfaces while JVM/desktop builds
+ * cleanly stay on [NoOp].
+ */
+fun interface InkSurfaceDecorator {
+    @Composable
+    fun decorate(
+        slot: InkSurfaceSlot,
+        revealKey: Any?,
+        isLoaded: Boolean,
+        primaryColorArgb: Int?,
+        backgroundColorArgb: Int?,
+    ): Modifier
+
+    companion object {
+        val NoOp = InkSurfaceDecorator { _, _, _, _, _ -> Modifier }
+    }
+}
+
+val LocalInkSurfaceDecorator = staticCompositionLocalOf { InkSurfaceDecorator.NoOp }

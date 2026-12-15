@@ -2,6 +2,7 @@ package com.music.bitchord.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,8 +24,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptivePillShape
+import com.music.bitchord.ui.theme.adaptiveShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -60,6 +63,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import com.music.bitchord.ui.screens.StippleDitherButton
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.drawDitherFill
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.RectangleShape
@@ -272,11 +281,23 @@ fun PlaylistPickerSheet(
 /** Find a playlist: the search box over the picker's list. */
 @Composable
 private fun PlaylistSearchField(query: String, onQueryChange: (String) -> Unit) {
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val searchShape = adaptiveShape(11.dp)
+    val fill = if (duotone.isCustomTheme) duotone.background else MaterialTheme.colorScheme.surfaceVariant
+    val borderColor = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.outline
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 22.dp, vertical = 8.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+            .background(fill, searchShape)
+            .then(
+                if (duotone.isCustomTheme || isAmoled) {
+                    Modifier.border(if (duotone.isCustomTheme) 1.5.dp else 1.dp, borderColor, searchShape)
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -370,13 +391,14 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
             .padding(horizontal = 22.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val artShape = adaptiveShape(7.dp)
         AsyncImage(
             model = playlist.thumbnailUrl.artworkAt(ROW_ART_PX),
             contentDescription = null,
             modifier = Modifier
                 .size(44.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .thumbnailBorder(RoundedCornerShape(7.dp))
+                .clip(artShape)
+                .thumbnailBorder(artShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         )
         Spacer(Modifier.width(16.dp))
@@ -465,11 +487,16 @@ private fun NewPlaylistForm(
         )
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
 
+        val isAmoled = LocalIsAmoled.current
+        val inputShape = adaptiveShape(11.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp, vertical = 16.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant, inputShape)
+                .then(
+                    if (isAmoled) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, inputShape) else Modifier,
+                )
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -500,7 +527,7 @@ private fun NewPlaylistForm(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(CircleShape)
+                        .clip(adaptiveCircleShape())
                         .clickable { name = "" },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -592,11 +619,16 @@ internal fun RenamePlaylistForm(
         }
         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
 
+        val isAmoled = LocalIsAmoled.current
+        val inputShape = adaptiveShape(11.dp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp, vertical = 16.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant, inputShape)
+                .then(
+                    if (isAmoled) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, inputShape) else Modifier,
+                )
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -615,9 +647,10 @@ internal fun RenamePlaylistForm(
                     .focusRequester(focusRequester),
             )
         }
-        Button(
+        StippleDitherButton(
             onClick = submit,
             enabled = name.isNotBlank() && name != playlist.title,
+            shape = adaptivePillShape(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp),
@@ -648,19 +681,52 @@ private fun PrivacyPill(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val content = if (selected) {
-        MaterialTheme.colorScheme.onPrimary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    val pillShape = adaptivePillShape()
+    val ink = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary
+    val paper = when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    val content = when {
+        duotone.isCustomTheme -> if (selected) paper else ink
+        selected -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
-            .background(
-                if (selected) {
-                    MaterialTheme.colorScheme.primary
+            .then(
+                if (duotone.isCustomTheme) {
+                    Modifier
+                        .padding(end = 2.dp, bottom = 2.dp)
+                        .drawBehind {
+                            val offsetPx = 2.dp.toPx()
+                            drawDitherFill(
+                                inkColor = ink,
+                                paperColor = paper,
+                                tone = 0.45f,
+                                cellSize = 2.dp,
+                                topLeft = Offset(offsetPx, offsetPx),
+                                size = this.size,
+                            )
+                        }
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant
+                    Modifier
+                },
+            )
+            .clip(pillShape)
+            .background(if (selected) ink else paper)
+            .then(
+                if (duotone.isCustomTheme || (isAmoled && !selected)) {
+                    Modifier.border(
+                        if (duotone.isCustomTheme) 1.5.dp else 1.dp,
+                        if (duotone.isCustomTheme) ink else MaterialTheme.colorScheme.outline,
+                        pillShape,
+                    )
+                } else {
+                    Modifier
                 },
             )
             .clickable(onClick = onClick)

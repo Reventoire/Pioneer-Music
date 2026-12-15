@@ -36,8 +36,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 
@@ -107,6 +105,11 @@ import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.playback.autoplaySectionStart
 import com.music.bitchord.ui.AppUi
+import com.music.bitchord.ui.InkSurfaceSlot
+import com.music.bitchord.ui.LocalInkSurfaceDecorator
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptivePillShape
+import com.music.bitchord.ui.theme.adaptiveShape
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlin.math.abs
@@ -375,6 +378,7 @@ internal fun InlineQueue(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     var footerHeight by remember { mutableStateOf(0.dp) }
+    val isAmoled = LocalIsAmoled.current
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }.collect(onScrollingChange)
@@ -530,7 +534,7 @@ internal fun InlineQueue(
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White.copy(alpha = if (controlsLocked) 0.25f else 0.75f),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(percent = 50))
+                        .clip(adaptivePillShape())
                         .clickable(enabled = !controlsLocked, onClick = selectionState::start)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
@@ -550,7 +554,7 @@ internal fun InlineQueue(
                 modifier = (if (collapsePlayerOnScroll) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                     .fadingEdges(bottomInset = playerDeckInset)
                     .then(
-                        if (!reduceDynamicBlur) {
+                        if (!reduceDynamicBlur && !isAmoled) {
                             // Composite queue rows above the sibling player artwork.
                             Modifier.hazeSource(hazeState, zIndex = 1f)
                         } else Modifier,
@@ -862,7 +866,7 @@ private fun QueueClearButton(style: TextStyle, locked: Boolean, onClear: () -> U
         style = style,
         color = Color.White.copy(alpha = if (locked) 0.25f else 0.75f),
         modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
+            .clip(adaptivePillShape())
             .clickable(enabled = !locked, onClick = onClear)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     )
@@ -1195,7 +1199,7 @@ private fun InlineQueueRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(adaptiveShape(8.dp))
             .background(if (lifted || selectionChecked == true) Color.White.copy(alpha = 0.06f) else Color.Transparent)
             // Disabled rather than ignored: a tap that ripples and then does
             // nothing reads as the app having missed it.
@@ -1216,15 +1220,25 @@ private fun InlineQueueRow(
         } else if (!preview && !ltr) {
             handle()
         }
+        val artShape = adaptiveShape(6.dp)
         AsyncImage(
             model = rememberRemoteArtworkUrl(song),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .trackArtSize(44.dp, song.isVideo)
-                .clip(RoundedCornerShape(6.dp))
-                .thumbnailBorder(RoundedCornerShape(6.dp))
-                .background(Color.White.copy(alpha = 0.08f)),
+                .clip(artShape)
+                .thumbnailBorder(artShape)
+                .background(Color.White.copy(alpha = 0.08f))
+                .then(
+                    LocalInkSurfaceDecorator.current.decorate(
+                        slot = InkSurfaceSlot.COVER,
+                        revealKey = null,
+                        isLoaded = true,
+                        primaryColorArgb = null,
+                        backgroundColorArgb = null,
+                    ),
+                ),
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

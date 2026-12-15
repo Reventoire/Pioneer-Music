@@ -341,8 +341,9 @@ internal fun AutoMixIncomingStill(
     generation: Long,
     polish: Boolean = true,
     blur: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
-    DecodedCover(result, Modifier.fillMaxSize().then(autoMixIncomingMask(eased, generation, polish, blur)))
+    DecodedCover(result, modifier.fillMaxSize().then(autoMixIncomingMask(eased, generation, polish, blur)))
 }
 
 @Composable
@@ -360,10 +361,11 @@ internal fun AutoMixGestureCover(
     art: PlayerArtwork,
     frames: AutoMixCoverFrames?,
     pair: AutoMixCanvasTracks,
+    modifier: Modifier = Modifier,
     outgoing: () -> ImageBitmap?,
 ) {
     val matching = frames?.takeIf { it.generation == pair.generation }
-    Box(Modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
         AutoMixPlayerCover(art, matching?.let { AutoMixCoverFrames(it.base) }, Modifier.fillMaxSize())
         outgoing()?.let {
             Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

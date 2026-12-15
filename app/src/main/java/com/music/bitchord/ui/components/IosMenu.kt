@@ -2,12 +2,8 @@ package com.music.bitchord.ui.components
 
 import android.provider.Settings
 import com.music.bitchord.ui.player.PlayerBackHandler
-import com.music.bitchord.ui.player.additiveChrome
 import com.music.bitchord.ui.utils.containSheetGestures
 import com.music.bitchord.ui.components.backdrop.Backdrop
-import com.music.bitchord.ui.components.backdrop.drawBackdrop
-import com.music.bitchord.ui.components.backdrop.effects.blur
-import com.music.bitchord.ui.components.backdrop.effects.colorControls
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -35,7 +31,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveShape
+import com.music.bitchord.ui.theme.drawDitherFill
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +51,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -76,10 +76,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.ui.components.backdrop.backdrops.SnapshotBackdrop
 import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 /**
@@ -118,6 +115,16 @@ private val PlainDarkMenu = DarkMenu.copy(
     secondaryLabel = Color.White.copy(alpha = 0.70f),
 )
 
+private val AmoledMenu = IosMenuColors(
+    dark = true,
+    fill = Color.Black,
+    rim = Color.White.copy(alpha = 0.16f),
+    label = Color.White,
+    secondaryLabel = Color.White.copy(alpha = 0.72f),
+    separator = Color.White.copy(alpha = 0.14f),
+    pressed = Color.White.copy(alpha = 0.12f),
+)
+
 private val LightMenu = IosMenuColors(
     dark = false,
     fill = Color(0xFFF6F6F7),
@@ -131,8 +138,20 @@ private val LightMenu = IosMenuColors(
 /** The panel colours for the theme in force. */
 @Composable
 fun iosMenuColors(): IosMenuColors {
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
     val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
     return when {
+        duotone.isCustomTheme -> IosMenuColors(
+            dark = duotone.background.luminance() < 0.5f,
+            fill = duotone.background,
+            rim = duotone.primary,
+            label = duotone.primary,
+            secondaryLabel = duotone.primary.copy(alpha = 0.72f),
+            separator = duotone.primary.copy(alpha = 0.35f),
+            pressed = duotone.primary.copy(alpha = 0.12f),
+        )
+        isAmoled -> AmoledMenu.copy(rim = MaterialTheme.colorScheme.outline)
         MaterialTheme.colorScheme.background.luminance() >= 0.5f -> LightMenu
         plain -> PlainDarkMenu
         else -> DarkMenu
@@ -140,10 +159,10 @@ fun iosMenuColors(): IosMenuColors {
 }
 
 /** The panel's silhouette: a large, continuously curved corner. */
-val IosMenuShape: Shape = RoundedCornerShape(30.dp).continuous()
+val IosMenuShape: Shape @Composable get() = adaptiveShape(30.dp)
 
 /** [IosMenuShape]'s plain rounded-rect twin, for a shadow drawn while it scales. */
-private val IosMenuShadowShape: Shape = RoundedCornerShape(30.dp)
+private val IosMenuShadowShape: Shape @Composable get() = adaptiveShape(30.dp)
 
 /** Wide enough for "Remove from listening history" on one line or two. */
 val IosMenuWidth = 256.dp
@@ -173,33 +192,35 @@ fun Modifier.iosMenuPanel(
     /** False where the caller casts [iosMenuShadow] itself, apart from the panel. */
     castsShadow: Boolean = true,
 ): Modifier {
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val plain by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
-    val blurs = translucent && !reduceDynamicBlur
-    val backdropFrost = blurs && backdrop != null && isGlassSupported()
-    val hazeFrost = blurs && !backdropFrost && hazeState != null
-    val fill = fillOverride ?: if (backdropFrost || hazeFrost) {
-        // Thinner on a dark panel while its rows are blended, which takes them
-        // further into the colour behind; plain rows want the denser slab back.
-        colors.fill.copy(alpha = if (!colors.dark) 0.72f else if (plain) 0.80f else 0.60f)
-    } else {
-        colors.fill
+    val duotone = LocalDuotoneTheme.current
+    val isAmoled = LocalIsAmoled.current
+    // Active Haze/backdrop blur stripped for crisp Duotone/AMOLED/opaque surfaces.
+    @Suppress("UNUSED_VARIABLE")
+    val unusedParams = Triple(translucent, backdrop, hazeState)
+    val fill = fillOverride ?: when {
+        duotone.isCustomTheme -> duotone.background
+        isAmoled -> Color.Black
+        else -> colors.fill
     }
     val shadowed = if (castsShadow) iosMenuShadow() else this
-    val surface = if (hazeFrost) {
-        val style = remember(colors, fill) { menuFrost(colors.fill, alpha = fill.alpha) }
-        shadowed.clip(IosMenuShape).optimizedHazeEffect(state = hazeState, style = style)
-    } else if (backdropFrost) {
-        shadowed.menuBackdropFrost(backdrop, IosMenuShape, fill)
-    } else {
-        shadowed.clip(IosMenuShape).background(fill)
+    val surface = shadowed.clip(IosMenuShape).background(fill)
+    val borderColor = rimOverride ?: when {
+        duotone.isCustomTheme -> duotone.primary
+        isAmoled -> MaterialTheme.colorScheme.outline
+        else -> colors.rim
+    }
+    val borderWidth = when {
+        duotone.isCustomTheme -> 1.5.dp
+        isAmoled -> 1.dp
+        else -> 0.5.dp
     }
     return surface
         .clip(IosMenuShape)
-        .border(0.5.dp, rimOverride ?: colors.rim, IosMenuShape)
+        .border(borderWidth, borderColor, IosMenuShape)
 }
 
 /** The shadow the menu panel casts. */
+@Composable
 fun Modifier.iosMenuShadow(shape: Shape = IosMenuShape): Modifier = shadow(
     elevation = 24.dp,
     shape = shape,
@@ -208,36 +229,17 @@ fun Modifier.iosMenuShadow(shape: Shape = IosMenuShape): Modifier = shadow(
 )
 
 /**
- * The menu panel's frost drawn from a recorded [backdrop], in [shape] under
- * [fill] — the panel's own, and the player's drawers' and popups', so the two
- * are one material (see [com.music.bitchord.ui.player.PlayerFrost]).
+ * Kept for binary/source compatibility with [com.music.bitchord.ui.player.AndroidPlayerHost];
+ * renders an opaque surface without blur.
  */
-fun Modifier.menuBackdropFrost(backdrop: Backdrop, shape: Shape, fill: Color): Modifier = drawBackdrop(
-    backdrop = backdrop,
-    shape = { shape },
-    effects = {
-        // iOS menus carry the page's hue through more strongly than the page
-        // has it.
-        colorControls(saturation = 1.8f)
-        blur(MENU_BLUR.toPx() * MENU_BACKDROP_SCALE)
-    },
-    highlight = null,
-    shadow = null,
-    onDrawSurface = { drawRect(fill) },
-    // Sampled small: the blur hides the upscale, and the effect then runs over
-    // a fraction of the pixels.
-    backdropScale = MENU_BACKDROP_SCALE,
-)
-
-private val MENU_BLUR = 24.dp
-private const val MENU_BACKDROP_SCALE = 0.25f
-
-/** The longest a menu waits for its frost's still before growing without it. */
-private const val STILL_WAIT_MS = 150L
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.menuBackdropFrost(backdrop: Backdrop, shape: Shape, fill: Color): Modifier =
+    clip(shape).background(fill)
 
 /** The break between groups: a hairline inset from the panel's edges, with air either side. */
 @Composable
 fun IosMenuSeparator(colors: IosMenuColors = iosMenuColors()) {
+    val duotone = LocalDuotoneTheme.current
     Box(
         Modifier
             .fillMaxWidth()
@@ -245,12 +247,28 @@ fun IosMenuSeparator(colors: IosMenuColors = iosMenuColors()) {
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(colors.separator),
-        )
+        if (duotone.isCustomTheme) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .drawBehind {
+                        drawDitherFill(
+                            inkColor = duotone.primary,
+                            paperColor = duotone.background,
+                            tone = 0.5f,
+                            cellSize = 2.dp,
+                        )
+                    },
+            )
+        } else {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(colors.separator),
+            )
+        }
     }
 }
 
@@ -284,7 +302,7 @@ fun RowScope.IosMenuQuickAction(
         modifier = Modifier
             .weight(1f)
             .fillMaxHeight()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(adaptiveShape(16.dp))
             .background(if (pressed) colors.pressed else Color.Transparent)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 8.dp),
@@ -341,7 +359,7 @@ fun IosMenuRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(adaptiveShape(14.dp))
             .background(if (pressed) colors.pressed else Color.Transparent)
             .then(
                 if (onClick != null) {
@@ -453,8 +471,9 @@ fun <T : Any> IosMenuPopover(
     }
     val reduceMotion = appReduceAnimation || systemAnimationsOff
 
+    val isAmoled = LocalIsAmoled.current
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(open) {
+    LaunchedEffect(open, isAmoled) {
         if (open) {
             // The opening frame is the heaviest the menu has: every row
             // composed and measured, the player pausing its canvas, and the
@@ -467,11 +486,6 @@ fun <T : Any> IosMenuPopover(
             if (progress.value == 0f) {
                 withFrameNanos { }
                 withFrameNanos { }
-                (backdrop as? SnapshotBackdrop)?.takeIf {
-                    isGlassSupported() && !AppSettings.reduceDynamicBlur.value
-                }?.let { still ->
-                    withTimeoutOrNull(STILL_WAIT_MS) { snapshotFlow { still.hasStill }.first { it } }
-                }
             }
             progress.animateTo(
                 1f,
@@ -551,13 +565,7 @@ fun <T : Any> IosMenuPopover(
                 // dark labels out, so it stays plain.
                 Column(
                     Modifier
-                        .then(
-                            if (dark && !plain) {
-                                Modifier.additiveChrome(true)
-                            } else {
-                                Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            },
-                        )
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                         .padding(vertical = 8.dp),
                 ) {
                     content(menuItem)

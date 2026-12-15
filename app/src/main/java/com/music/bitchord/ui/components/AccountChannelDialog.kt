@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,8 +15,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptiveShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Person
@@ -70,7 +72,8 @@ fun AccountChannelDialog(
     modifier: Modifier = Modifier,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val shape = RoundedCornerShape(ALERT_CORNER)
+    val isAmoled = LocalIsAmoled.current
+    val shape = adaptiveShape(ALERT_CORNER)
 
     Box(
         modifier = modifier
@@ -88,14 +91,17 @@ fun AccountChannelDialog(
                 .width(ALERT_WIDTH)
                 .clip(shape)
                 .then(
-                    if (reduceDynamicBlur) {
-                        Modifier.background(MaterialTheme.colorScheme.surface)
+                    if (isAmoled || reduceDynamicBlur) {
+                        Modifier.background(if (isAmoled) Color.Black else MaterialTheme.colorScheme.surface)
                     } else {
                         Modifier.hazeEffect(
                             state = hazeState,
                             style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
                         )
                     },
+                )
+                .then(
+                    if (isAmoled) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier,
                 )
                 // Swallows the tap before it reaches the scrim behind, so
                 // touching the card itself never dismisses it.
@@ -195,21 +201,22 @@ private fun ChannelRow(channel: AccountChannel, selected: Boolean, onClick: () -
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val avatarShape = adaptiveCircleShape()
         if (channel.thumbnailUrl != null) {
             AsyncImage(
                 model = channel.thumbnailUrl,
                 contentDescription = null,
                 modifier = Modifier
                     .size(30.dp)
-                    .clip(CircleShape)
-                    .thumbnailBorder(CircleShape)
+                    .clip(avatarShape)
+                    .thumbnailBorder(avatarShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
         } else {
             Box(
                 modifier = Modifier
                     .size(30.dp)
-                    .clip(CircleShape)
+                    .clip(avatarShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {

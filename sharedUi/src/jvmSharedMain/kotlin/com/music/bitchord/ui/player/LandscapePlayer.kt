@@ -58,6 +58,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.ui.InkSurfaceSlot
+import com.music.bitchord.ui.LocalInkSurfaceDecorator
 import com.music.bitchord.ui.components.ExplicitBadge
 import com.music.bitchord.ui.components.menuAnchor
 import com.music.bitchord.ui.haptics.Haptic
@@ -305,6 +307,9 @@ internal fun LandscapeArtwork(
     sleeveShape: () -> Shape = { LandscapeArtShape },
     /** How much of the sleeve's shadow is cast, 1 at rest. */
     shadowFraction: () -> Float = { 1f },
+    inkRevealKey: Any? = null,
+    inkPrimaryArgb: Int? = null,
+    inkBackgroundArgb: Int? = null,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val casts = artLoaded || canvasRendered
@@ -339,6 +344,13 @@ internal fun LandscapeArtwork(
                     modifier = Modifier.fillMaxSize(0.36f),
                 )
             }
+            val inkCover = LocalInkSurfaceDecorator.current.decorate(
+                slot = InkSurfaceSlot.COVER,
+                revealKey = inkRevealKey,
+                isLoaded = artLoaded,
+                primaryColorArgb = inkPrimaryArgb,
+                backgroundColorArgb = inkBackgroundArgb,
+            )
             AutoMixPlayerCover(
                 art = art,
                 frames = autoMixFrames.baseUnderCanvas(canvasPair),
@@ -346,6 +358,7 @@ internal fun LandscapeArtwork(
                 // portrait sleeve's note on TextureView stacking order.
                 modifier = Modifier
                     .fillMaxSize()
+                    .then(inkCover)
                     .drawWithContent {
                         if (artLoaded || !canvasRendered) drawContent()
                         if (!hideCanvas && canvas?.source == CanvasSource.APPLE && transitionStillVisible()) {
@@ -380,12 +393,16 @@ internal fun LandscapeArtwork(
                     revealInstantly = standby,
                     nowPlaying = true,
                     organicReveal = if (standby) canvasPair?.standbyReveal(!pausedForTransition) else null,
+                    inkSurface = InkSurfaceSlot.COVER,
+                    inkRevealKey = inkRevealKey,
+                    inkPrimaryArgb = inkPrimaryArgb,
+                    inkBackgroundArgb = inkBackgroundArgb,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
             val incoming = autoMixFrames?.incoming
             if (incoming != null && canvasPair?.liveOutgoing == true && !canvasPair.liveIncoming) {
-                AutoMixIncomingStill(incoming, canvasPair::reveal, canvasPair.generation)
+                AutoMixIncomingStill(incoming, canvasPair::reveal, canvasPair.generation, modifier = inkCover)
             }
         }
         overlay()

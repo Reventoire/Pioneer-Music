@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material.icons.Icons
 import com.music.bitchord.ui.icons.SfIcons
@@ -74,6 +73,10 @@ import kotlinx.coroutines.launch
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptivePillCornerBasedShape
+import com.music.bitchord.ui.theme.adaptivePillShape
 import com.music.bitchord.ui.theme.stableStatusBarInsets
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -94,7 +97,7 @@ val TopBarContentHeight = 52.dp
  * The breathing room between the bar's bottom edge and the first thing under
  * it, so content rests below the glass instead of against it.
  */
-val TopBarContentGap = 12.dp
+val TopBarContentGap = 8.dp
 
 /**
  * How much of each end of the bar is spoken for, so a long title truncates
@@ -179,9 +182,11 @@ fun FrostedTopBar(
      * Root tabs have no back button there for it to collide with.
      */
     accessory: (@Composable () -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
     actions: @Composable () -> Unit = {},
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val isAmoled = LocalIsAmoled.current
     val useFloatingChrome = artworkPageChrome ||
         (LocalLiquidGlassEnabled.current && isGlassSupported())
     val titleAlpha by animateFloatAsState(
@@ -206,8 +211,8 @@ fun FrostedTopBar(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (reduceDynamicBlur && !transparentBackdrop) {
-                    Modifier.background(MaterialTheme.colorScheme.surface)
+                if ((isAmoled || reduceDynamicBlur) && !transparentBackdrop) {
+                    Modifier.background(if (isAmoled) Color.Black else MaterialTheme.colorScheme.surface)
                 } else Modifier,
             ),
     ) {
@@ -311,12 +316,21 @@ fun FrostedTopBar(
                         )
                     }
                 }
+            } else if (accessory == null && leadingContent != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = PAGE_GUTTER, end = 72.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    leadingContent()
+                }
             }
             // No wordmark at the leading end: the root tabs carry it above
             // their large heading instead (LargePageTitle in :sharedUi).
             // The accessory takes everything from the leading gutter up to the
             // actions, which keep their own width at the trailing end.
-            val edge = if (useFloatingChrome) BAR_GUTTER else 4.dp
+            val edge = BAR_GUTTER
             Row(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -353,14 +367,8 @@ private fun ArtworkPageBackButton(
     hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
-    val shape = CircleShape
-    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val contentColor = if (useLiquidGlass && !reduceDynamicBlur) {
-        glassContentColor()
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
+    val shape = adaptivePillCornerBasedShape()
+    val contentColor = MaterialTheme.colorScheme.onSurface
 
     IconButton(
         onClick = onClick,
@@ -383,9 +391,10 @@ private fun ArtworkPageActions(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val shape = adaptivePillCornerBasedShape()
     ActionsRow(
         modifier = modifier
-            .then(artworkPageSurface(shape = CircleShape, hazeState = hazeState))
+            .then(artworkPageSurface(shape = shape, hazeState = hazeState))
             // Keep the right edge fixed while a new action opens room to its
             // left. The surface itself therefore grows instead of jumping to
             // its new width in a single frame.
@@ -450,13 +459,17 @@ private fun ActionsRow(modifier: Modifier, content: @Composable () -> Unit) {
  */
 @Composable
 private fun AccessoryPill(content: @Composable () -> Unit) {
-    val shape = remember { SquirclePillShape() }
+    val shape = adaptivePillShape()
+    val isAmoled = LocalIsAmoled.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(TOP_CONTROL_SIZE)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(if (isAmoled) Color.Black else MaterialTheme.colorScheme.surfaceVariant)
+            .then(
+                if (isAmoled) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape) else Modifier,
+            ),
     ) {
         CompositionLocalProvider(LocalSearchFieldOnSurface provides true, content = content)
     }
@@ -490,26 +503,22 @@ private fun artworkPageSurface(
     shape: CornerBasedShape,
     hazeState: HazeState?,
 ): Modifier {
-    val container = MaterialTheme.colorScheme.surface
+    val isAmoled = LocalIsAmoled.current
+    val container = if (isAmoled) Color.Black else MaterialTheme.colorScheme.surface
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
 
     return Modifier
         .clip(shape)
         .then(
             when {
-                useLiquidGlass -> Modifier.liquidGlass(shape)
-                reduceDynamicBlur || hazeState == null -> Modifier.background(container)
+                isAmoled || reduceDynamicBlur || hazeState == null -> Modifier.background(container)
                 else -> Modifier.optimizedHazeEffect(
                     state = hazeState,
                     style = HazeMaterials.regular(container),
                 )
             },
         )
-        // Keep the same explicit hairline as FloatingBottomBar. Liquid glass
-        // also has its refractive highlight, but the navbar retains this edge
-        // so these surfaces do as well.
-        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+        .border(if (isAmoled) 1.dp else 0.75.dp, MaterialTheme.colorScheme.outline, shape)
 }
 
 /**
@@ -554,6 +563,7 @@ fun TopBarAccountButton(
             },
     ) {
         val photo = account?.thumbnailUrl
+        val avatarShape = adaptiveCircleShape()
         if (photo != null) {
             AsyncImage(
                 model = photo,
@@ -561,16 +571,16 @@ fun TopBarAccountButton(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(AVATAR_SIZE)
-                    .clip(CircleShape)
-                    .thumbnailBorder(CircleShape),
+                    .clip(avatarShape)
+                    .thumbnailBorder(avatarShape),
             )
         } else {
             Box(
                 modifier = Modifier
                     .size(AVATAR_SIZE)
-                    .clip(CircleShape)
+                    .clip(avatarShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .thumbnailBorder(CircleShape),
+                    .thumbnailBorder(avatarShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -617,6 +627,7 @@ private fun RefreshPuck(refreshing: Boolean, pullFraction: () -> Float, modifier
             .clipToBounds(),
         contentAlignment = Alignment.TopCenter,
     ) {
+        val puckShape = adaptiveCircleShape()
         Box(
             modifier = Modifier
                 .graphicsLayer {
@@ -627,9 +638,9 @@ private fun RefreshPuck(refreshing: Boolean, pullFraction: () -> Float, modifier
                     translationY = travel * eased - PUCK_SIZE.toPx()
                     alpha = (f * 3f).coerceAtMost(1f)
                 }
-                .shadow(6.dp, CircleShape)
+                .shadow(6.dp, puckShape)
                 .size(PUCK_SIZE)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, puckShape),
             contentAlignment = Alignment.Center,
         ) {
             val indicatorModifier = Modifier.size(22.dp)

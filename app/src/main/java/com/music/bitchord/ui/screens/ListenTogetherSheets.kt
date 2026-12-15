@@ -19,8 +19,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptivePillShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Link
@@ -125,6 +125,7 @@ internal fun GlowingAvatar(
         label = "partyGlowIntensity",
     )
 
+    val avatarShape = adaptiveCircleShape()
     Box(
         modifier = modifier.size(size * 2.1f),
         contentAlignment = Alignment.Center,
@@ -150,7 +151,7 @@ internal fun GlowingAvatar(
                             Color.Transparent,
                         ),
                     ),
-                    shape = CircleShape,
+                    shape = avatarShape,
                 ),
         )
         if (url != null) {
@@ -159,16 +160,16 @@ internal fun GlowingAvatar(
                 contentDescription = null,
                 modifier = Modifier
                     .size(size)
-                    .clip(CircleShape)
-                    .border(2.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+                    .clip(avatarShape)
+                    .border(2.dp, Color.White.copy(alpha = 0.12f), avatarShape),
             )
         } else {
             Box(
                 modifier = Modifier
                     .size(size)
-                    .clip(CircleShape)
+                    .clip(avatarShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(2.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+                    .border(2.dp, Color.White.copy(alpha = 0.12f), avatarShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -227,7 +228,7 @@ internal fun PartyLanding(
         Button(
             onClick = onCreate,
             enabled = enabled,
-            shape = RoundedCornerShape(percent = 50),
+            shape = adaptivePillShape(),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
             Text(
@@ -370,7 +371,7 @@ internal fun CreatePartySheet(
         Button(
             onClick = onCreate,
             enabled = enabled && !busy,
-            shape = RoundedCornerShape(percent = 50),
+            shape = adaptivePillShape(),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
             Text(
@@ -396,17 +397,18 @@ private fun StepperButton(label: String, enabled: Boolean, onClick: () -> Unit) 
 /** The avatar as the sheets draw it — larger than a settings row's glyph. */
 @Composable
 private fun PartySheetAvatar(url: String?, size: Dp = 40.dp) {
+    val avatarShape = adaptiveCircleShape()
     if (url != null) {
         AsyncImage(
             model = url,
             contentDescription = null,
-            modifier = Modifier.size(size).clip(CircleShape),
+            modifier = Modifier.size(size).clip(avatarShape),
         )
     } else {
         Box(
             modifier = Modifier
                 .size(size)
-                .clip(CircleShape)
+                .clip(avatarShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
@@ -454,7 +456,7 @@ internal fun JoinPartySheet(
         Button(
             onClick = onSubmit,
             enabled = enabled && !busy && code.length == ListenTogether.CODE_LENGTH,
-            shape = RoundedCornerShape(percent = 50),
+            shape = adaptivePillShape(),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
             Text(
@@ -487,6 +489,7 @@ internal fun MemberAvatarStack(
 ) {
     val faces = members.take(shown)
     val extra = (total - faces.size).coerceAtLeast(0)
+    val avatarShape = adaptiveCircleShape()
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy((-12).dp),
@@ -496,16 +499,16 @@ internal fun MemberAvatarStack(
             Box(
                 modifier = Modifier
                     .size(faceSize)
-                    .clip(CircleShape)
+                    .clip(avatarShape)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
+                    .border(2.dp, MaterialTheme.colorScheme.background, avatarShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (avatar != null) {
                     AsyncImage(
                         model = avatar,
                         contentDescription = null,
-                        modifier = Modifier.size(faceSize).clip(CircleShape),
+                        modifier = Modifier.size(faceSize).clip(avatarShape),
                     )
                 } else {
                     Text(
@@ -520,9 +523,9 @@ internal fun MemberAvatarStack(
             Box(
                 modifier = Modifier
                     .size(faceSize)
-                    .clip(CircleShape)
+                    .clip(avatarShape)
                     .background(MaterialTheme.colorScheme.primary)
-                    .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
+                    .border(2.dp, MaterialTheme.colorScheme.background, avatarShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -612,7 +615,7 @@ internal fun JoinConfirmSheet(
         Button(
             onClick = onJoin,
             enabled = !busy && !preview.isFull,
-            shape = RoundedCornerShape(percent = 50),
+            shape = adaptivePillShape(),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
             Text(
@@ -673,7 +676,7 @@ internal fun InviteSheet(
         Spacer(Modifier.height(20.dp))
         Button(
             onClick = onShareLink,
-            shape = RoundedCornerShape(percent = 50),
+            shape = adaptivePillShape(),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
             Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(20.dp))

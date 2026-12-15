@@ -47,8 +47,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Translate
@@ -141,6 +139,9 @@ import com.music.bitchord.ui.haptics.Haptics
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.rememberIsForeground
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptiveShape
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -552,14 +553,15 @@ internal fun LyricsStatusWithChange(
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
+    val contrast = LocalPlayerContrastTheme.current
     Row(
-        modifier = modifier.additiveChrome(LocalPlayerChrome.current),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = status,
             style = MaterialTheme.typography.titleMedium,
-            color = chromeWhite(0.55f),
+            color = contrast.inkMuted,
             textDecoration = if (onStatusClick != null) TextDecoration.Underline else null,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -1504,7 +1506,7 @@ internal fun TranslationToggleButton(
     Box(
         modifier = Modifier
             .size(34.dp)
-            .clip(CircleShape)
+            .clip(adaptiveCircleShape())
             .additiveChrome(chrome)
             .background(Color.White.copy(alpha = discAlpha))
             .clickable(
@@ -1557,7 +1559,7 @@ internal fun RomanizationToggleButton(
     Box(
         modifier = Modifier
             .size(34.dp)
-            .clip(CircleShape)
+            .clip(adaptiveCircleShape())
             .additiveChrome(chrome)
             .background(Color.White.copy(alpha = discAlpha))
             .clickable(
@@ -1711,7 +1713,7 @@ private fun LyricsSkeleton(modifier: Modifier = Modifier) {
                             Modifier
                                 .fillMaxWidth(fraction)
                                 .height(SKELETON_BAR)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(adaptiveShape(4.dp))
                                 // Read in the draw block, not the body: a
                                 // pageful of these would otherwise recompose on
                                 // every frame, and all any of them needs per
@@ -1888,11 +1890,12 @@ internal fun LyricsPanel(
         }
     }
 
+    val isAmoled = LocalIsAmoled.current
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val lyricsBlur by PlayerSettings.lyricsBlur.collectAsStateWithLifecycle()
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
 
-    val glowing = !reduceAnimation && !reduceDynamicBlur && lyricsBlur &&
+    val glowing = !isAmoled && !reduceAnimation && !reduceDynamicBlur && lyricsBlur &&
         renderEffectBlurSupported
 
     LaunchedEffect(listState) {
@@ -2068,10 +2071,12 @@ internal fun LyricsPanel(
         return
     }
 
+    val contrast = LocalPlayerContrastTheme.current
     LazyColumn(
         state = listState,
         modifier = modifier
             .bleedHorizontally(PLAYER_GUTTER)
+            .background(contrast.paper)
             .nestedScroll(controlsOnScroll)
             .nestedScroll(keepScroll)
             // Browsing leaves taps to each lyric row's seek action throughout
@@ -2108,7 +2113,7 @@ internal fun LyricsPanel(
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(adaptiveShape(6.dp))
                             .background(Color.White.copy(alpha = 0.14f))
                             .padding(horizontal = 11.dp, vertical = 4.dp),
                     ) {
@@ -2147,7 +2152,7 @@ internal fun LyricsPanel(
             val step = distance.coerceAtMost(falloff.lastIndex)
             val blur by animateDpAsState(
                 targetValue = when {
-                    !isSynced || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0.dp
+                    !isSynced || isAmoled || reduceDynamicBlur || !lyricsBlur || browsing || isActive -> 0.dp
                     else -> LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)]
                 },
                 animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
@@ -2205,8 +2210,8 @@ internal fun LyricsPanel(
                 ) {
                 Box(
                     modifier = Modifier
-                        .blur(blur, BlurredEdgeTreatment.Unbounded)
-                        .clip(RoundedCornerShape(10.dp))
+                        .then(if (isAmoled || blur <= 0.dp) Modifier else Modifier.blur(blur, BlurredEdgeTreatment.Unbounded))
+                        .clip(adaptiveShape(10.dp))
                         // A gap is nothing to pick, so it only ever seeks — and
                         // not even that while a pick is open, where a stray tap
                         // in the silence would jump the song.
@@ -2347,8 +2352,8 @@ internal fun LyricsPanel(
                                 )
                         }
                     }
-                    .blur(blur, BlurredEdgeTreatment.Unbounded)
-                    .clip(RoundedCornerShape(10.dp))
+                    .then(if (isAmoled || blur <= 0.dp) Modifier else Modifier.blur(blur, BlurredEdgeTreatment.Unbounded))
+                    .clip(adaptiveShape(10.dp))
                     // The chosen lines are marked on the row itself rather
                     // than with a mark beside it: a lane down the side would
                     // have to be reserved for every line whether or not
@@ -2842,21 +2847,22 @@ private fun CurrentLyricLine(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(adaptiveShape(8.dp))
                 .clickable(onClick = onClick)
                 .padding(vertical = 4.dp),
         ) {
+            val contrast = LocalPlayerContrastTheme.current
             Icon(
                 imageVector = BitChordIcons.Instrumental,
                 contentDescription = null,
-                tint = Color.White,
+                tint = contrast.ink,
                 modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = stringResource(Res.string.open_lyrics),
                 style = stripStyle,
-                color = Color.White,
+                color = contrast.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
@@ -2865,7 +2871,7 @@ private fun CurrentLyricLine(
             Icon(
                 imageVector = BitChordIcons.ChevronRight,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.5f),
+                tint = contrast.inkMuted,
                 modifier = Modifier.size(14.dp),
             )
         }
@@ -2908,9 +2914,10 @@ private fun CurrentLyricLine(
     // own text direction so alignment and sweep geometry match what Compose would
     // produce for that paragraph.  LTR rows keep the chevron on the right; RTL
     // rows put it on the left (mirrored) and right-align the text.
+    val isAmoled = LocalIsAmoled.current
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val lyricsBlur by PlayerSettings.lyricsBlur.collectAsStateWithLifecycle()
-    val glowing = !reduceAnimation && !reduceDynamicBlur && lyricsBlur &&
+    val glowing = !isAmoled && !reduceAnimation && !reduceDynamicBlur && lyricsBlur &&
         renderEffectBlurSupported
     val glow by animateFloatAsState(
         targetValue = if (glowing) GLOW_ALPHA else 0f,
@@ -2919,11 +2926,12 @@ private fun CurrentLyricLine(
     )
     val stripRtl = isRtl(text)
 
+    val stripShape = adaptiveShape(8.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (stripRtl) Arrangement.End else Arrangement.Start,
         modifier = modifier
-            .then(if (glow > 0.01f) Modifier else Modifier.clip(RoundedCornerShape(8.dp)))
+            .then(if (glow > 0.01f) Modifier else Modifier.clip(stripShape))
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
     ) {
@@ -2985,6 +2993,7 @@ private fun CurrentLyricLine(
                 }
             }
             if (swept != null) {
+                val contrast = LocalPlayerContrastTheme.current
                 SweptLyricLine(
                     line = swept,
                     clock = clock,
@@ -2996,15 +3005,17 @@ private fun CurrentLyricLine(
                     glowLayerOutset = GLOW_ROOM,
                     feather = itemIndex == index,
                     rise = false,
+                    color = contrast.ink,
                     modifier = fading,
                 )
             } else {
+                val contrast = LocalPlayerContrastTheme.current
                 Text(
                     modifier = fading,
                     text = lineText,
                     style = voiceStyle(
                         stripStyle.copy(
-                            color = if (itemInstrumental) Color.White.copy(alpha = 0.5f) else Color.White
+                            color = if (itemInstrumental) contrast.inkMuted else contrast.ink
                         ),
                         lineText,
                         alignEnd = false,
@@ -3016,13 +3027,14 @@ private fun CurrentLyricLine(
             }
         }
 
+        val contrast = LocalPlayerContrastTheme.current
         if (!stripRtl) {
             Spacer(Modifier.width(6.dp))
             // Disclosure hint: this strip opens the full lyrics screen.
             Icon(
                 imageVector = BitChordIcons.ChevronRight,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.5f),
+                tint = contrast.inkMuted,
                 modifier = Modifier.size(14.dp),
             )
         } else {
@@ -3056,10 +3068,11 @@ private fun LyricsUnavailableLine(trackKey: Any, modifier: Modifier = Modifier) 
         animationSpec = tween(durationMillis = LYRICS_UNAVAILABLE_FADE_MS),
         label = "lyricsUnavailableAlpha",
     )
+    val contrast = LocalPlayerContrastTheme.current
     Text(
         text = stringResource(Res.string.lyrics_not_available),
         style = MaterialTheme.typography.titleMedium,
-        color = Color.White,
+        color = contrast.inkMuted,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
@@ -3074,7 +3087,7 @@ private fun LyricsLoadingLine(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
-        color = Color.White.copy(alpha = 0.55f),
+        color = LocalPlayerContrastTheme.current.inkMuted,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier.padding(vertical = 4.dp),

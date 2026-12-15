@@ -2,6 +2,7 @@ package com.music.bitchord.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,7 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +50,8 @@ import com.music.bitchord.sharedui.resources.ic_logo
 import com.music.bitchord.sharedui.resources.mixes_none
 import com.music.bitchord.sharedui.resources.mixes_yours
 import com.music.bitchord.sharedui.resources.retry
+import com.music.bitchord.ui.InkSurfaceSlot
+import com.music.bitchord.ui.LocalInkSurfaceDecorator
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.PullToRefresh
@@ -221,12 +225,19 @@ private fun StationTile(
     onLongPress: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(TILE_CORNER)
+    val shape = adaptiveShape(TILE_CORNER)
+    val isAmoled = LocalIsAmoled.current
     Box(
         modifier = modifier
             .aspectRatio(1f)
             .clip(shape)
-            .thumbnailBorder(shape)
+            .then(
+                if (isAmoled) {
+                    Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                } else {
+                    Modifier.thumbnailBorder(shape)
+                },
+            )
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
@@ -241,7 +252,16 @@ private fun StationTile(
                     scaleX = TILE_BLUR_OVERSCAN
                     scaleY = TILE_BLUR_OVERSCAN
                 }
-                .blur(TILE_BLUR_RADIUS),
+                .blur(TILE_BLUR_RADIUS)
+                .then(
+                    LocalInkSurfaceDecorator.current.decorate(
+                        slot = InkSurfaceSlot.COVER,
+                        revealKey = null,
+                        isLoaded = true,
+                        primaryColorArgb = null,
+                        backgroundColorArgb = null,
+                    ),
+                ),
         )
         // A light veil, so a pale wash still carries the white mark and name.
         Box(
@@ -323,12 +343,19 @@ private fun FeatureCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = rememberArtworkPalette(item.thumbnailUrl, artPx = HEADER_ART_PX)
-    val shape = RoundedCornerShape(FEATURE_CORNER)
+    val isAmoled = LocalIsAmoled.current
+    val shape = adaptiveShape(FEATURE_CORNER)
     Column(
         modifier = modifier
             .clip(shape)
-            .thumbnailBorder(shape)
-            .background(palette.wash)
+            .then(
+                if (isAmoled) {
+                    Modifier.border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                } else {
+                    Modifier.thumbnailBorder(shape)
+                },
+            )
+            .background(if (isAmoled) MaterialTheme.colorScheme.surfaceVariant else palette.wash)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
@@ -339,20 +366,29 @@ private fun FeatureCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(
+                    LocalInkSurfaceDecorator.current.decorate(
+                        slot = InkSurfaceSlot.COVER,
+                        revealKey = null,
+                        isLoaded = true,
+                        primaryColorArgb = null,
+                        backgroundColorArgb = null,
+                    ),
+                ),
         )
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = palette.onBackground,
+                color = if (isAmoled) MaterialTheme.colorScheme.onSurface else palette.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = localizeCardSubtitle(item.subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = palette.onBackgroundVariant,
+                color = if (isAmoled) MaterialTheme.colorScheme.onSurfaceVariant else palette.onBackgroundVariant,
                 // Two lines held even when the credit is short, so every card
                 // in the row stands the same height.
                 minLines = 2,

@@ -1,6 +1,8 @@
 package com.music.bitchord.ui.components
 
 import androidx.compose.ui.layout.ContentScale
+import com.music.bitchord.ui.InkSurfaceSlot
+import com.music.bitchord.ui.LocalInkSurfaceDecorator
 import com.music.bitchord.ui.LocalPullToRefreshEnabled
 import com.music.bitchord.ui.AppUiHost
 import com.music.bitchord.ui.AppUi
@@ -84,6 +86,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -108,6 +111,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.border
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptivePillShape
+import com.music.bitchord.ui.theme.adaptiveShape
+import com.music.bitchord.ui.theme.drawDitherFill
 
 /**
  * The left and right inset every page's content sits at — the artist page's
@@ -550,6 +558,7 @@ private fun SongRowContent(
                 }
             }
         } else {
+            val artShape = adaptiveShape(8.dp)
             Box(Modifier.trackArtSize(52.dp, song.isVideo)) {
                 AsyncImage(
                     model = com.music.bitchord.ui.player.rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX),
@@ -557,9 +566,18 @@ private fun SongRowContent(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .matchParentSize()
-                        .clip(RoundedCornerShape(8.dp))
-                        .thumbnailBorder(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .clip(artShape)
+                        .thumbnailBorder(artShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .then(
+                            LocalInkSurfaceDecorator.current.decorate(
+                                slot = InkSurfaceSlot.COVER,
+                                revealKey = null,
+                                isLoaded = true,
+                                primaryColorArgb = null,
+                                backgroundColorArgb = null,
+                            ),
+                        ),
                 )
                 if (searchPlayingStyle && isCurrent && isPlaying) {
                     SearchPlayingBars(Modifier.align(Alignment.Center))
@@ -667,7 +685,7 @@ fun RowMoreButton(
             .hangIntoGutter(ROW_MORE_OUTSET)
             .size(36.dp)
             .menuAnchor()
-            .clip(CircleShape)
+            .clip(adaptiveCircleShape())
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -759,7 +777,7 @@ fun SearchPlayingBars(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(24.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(adaptiveShape(6.dp))
             .background(Color.Black.copy(alpha = 0.52f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -869,7 +887,7 @@ fun SignInBanner(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(22.dp))
+            .clip(adaptiveShape(22.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onSignIn),
     ) {
         // A card is a few hundred dp the reader is looking straight at, which
@@ -891,26 +909,49 @@ fun SignInBanner(
                 color = Color.White,
             )
             Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier
-                    .clip(CircleShape)
-                    .background(Color.White)
-                    .padding(start = 16.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Image(
-                    painter = painterResource(Res.drawable.ic_google_g),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+            val duotone = LocalDuotoneTheme.current
+            val ctaPaper = if (duotone.isCustomTheme) duotone.background else Color.White
+            val ctaInk = if (duotone.isCustomTheme) duotone.primary else Color.Black
+            val ctaShape = adaptivePillShape()
+            val shadowDepth = 3.dp
+            Box {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .padding(start = shadowDepth, top = shadowDepth)
+                        .clip(ctaShape)
+                        .drawBehind {
+                            drawDitherFill(
+                                inkColor = ctaInk,
+                                paperColor = ctaPaper,
+                                tone = 0.55f,
+                                cellSize = 2.dp,
+                            )
+                        },
                 )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(Res.string.sign_in_with_google),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.W700,
-                    color = Color.Black,
-                )
+                Row(
+                    Modifier
+                        .padding(end = shadowDepth, bottom = shadowDepth)
+                        .clip(ctaShape)
+                        .background(ctaPaper)
+                        .border(1.5.dp, ctaInk, ctaShape)
+                        .padding(start = 16.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(
+                        painter = painterResource(Res.drawable.ic_google_g),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(Res.string.sign_in_with_google),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.W700,
+                        color = ctaInk,
+                    )
+                }
             }
         }
     }
@@ -923,6 +964,7 @@ fun MessageState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    val duotone = LocalDuotoneTheme.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -937,7 +979,41 @@ fun MessageState(
             textAlign = TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {
-            Button(onClick = onAction) { Text(actionLabel) }
+            val buttonShape = adaptivePillShape()
+            val shadowDepth = 3.dp
+            Box {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .padding(start = shadowDepth, top = shadowDepth)
+                        .clip(buttonShape)
+                        .drawBehind {
+                            drawDitherFill(
+                                inkColor = duotone.primary,
+                                paperColor = duotone.background,
+                                tone = 0.55f,
+                                cellSize = 2.dp,
+                            )
+                        },
+                )
+                Box(
+                    modifier = Modifier
+                        .padding(end = shadowDepth, bottom = shadowDepth)
+                        .clip(buttonShape)
+                        .background(duotone.background)
+                        .border(1.5.dp, duotone.primary, buttonShape)
+                        .clickable(onClick = onAction)
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.W700,
+                        color = duotone.primary,
+                    )
+                }
+            }
         }
     }
 }
@@ -978,7 +1054,7 @@ fun PillTextField(
         modifier = modifier
             .fillMaxWidth()
             .height(40.dp)
-            .background(container, RoundedCornerShape(11.dp))
+            .background(container, adaptiveShape(11.dp))
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,
     ) {

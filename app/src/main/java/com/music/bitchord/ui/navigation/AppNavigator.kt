@@ -55,6 +55,12 @@ sealed interface AppRoute {
 
     /** The Equalizer's list of preset curves. */
     data object EqualizerPresets : AppRoute
+
+    /** Settings → Appearance → INK Shader Studio. */
+    data object InkVisuals : AppRoute
+
+    /** Settings → Playback → Context Profiles. */
+    data object ContextProfiles : AppRoute
 }
 
 /**

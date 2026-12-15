@@ -18,6 +18,7 @@ import com.music.bitchord.data.settings.MixBlend
 import com.music.bitchord.data.settings.MixTransitionView
 import com.music.bitchord.data.settings.TransitionWindow
 import com.music.bitchord.playback.AutoMixVisualState
+import com.music.bitchord.ui.InkSurfaceSlot
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -434,6 +435,10 @@ class CanvasVideoSpec(
     val onResumed: () -> Unit,
     val nowPlaying: Boolean = false,
     val organicReveal: CanvasOrganicReveal? = null,
+    val inkSurface: InkSurfaceSlot? = InkSurfaceSlot.COVER,
+    val inkRevealKey: Any? = null,
+    val inkPrimaryArgb: Int? = null,
+    val inkBackgroundArgb: Int? = null,
 )
 
 /** Audio-clock coverage, independent of the video slot's presentation alpha. */
@@ -495,6 +500,10 @@ fun CanvasArtworkPlayer(
     nowPlaying: Boolean = false,
     /** Optional spatial reveal for a compatible incoming slot. */
     organicReveal: CanvasOrganicReveal? = null,
+    inkSurface: InkSurfaceSlot? = InkSurfaceSlot.COVER,
+    inkRevealKey: Any? = null,
+    inkPrimaryArgb: Int? = null,
+    inkBackgroundArgb: Int? = null,
 ) {
     PlayerPlatform.host.CanvasVideo(
         CanvasVideoSpec(
@@ -521,6 +530,10 @@ fun CanvasArtworkPlayer(
             onResumed = onResumed,
             nowPlaying = nowPlaying,
             organicReveal = organicReveal,
+            inkSurface = inkSurface,
+            inkRevealKey = inkRevealKey,
+            inkPrimaryArgb = inkPrimaryArgb,
+            inkBackgroundArgb = inkBackgroundArgb,
         ),
         modifier,
     )

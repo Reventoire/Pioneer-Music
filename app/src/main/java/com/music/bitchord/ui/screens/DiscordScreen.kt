@@ -18,8 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.music.bitchord.ui.theme.LocalIsAmoled
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptiveShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -419,19 +420,20 @@ private fun DiscordAccountCard(
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val avatarShape = adaptiveCircleShape()
         Box(Modifier.size(52.dp)) {
             if (avatar.isNotEmpty()) {
                 AsyncImage(
                     model = avatar,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(52.dp).clip(CircleShape).thumbnailBorder(CircleShape),
+                    modifier = Modifier.size(52.dp).clip(avatarShape).thumbnailBorder(avatarShape),
                 )
             } else {
                 Box(
                     modifier = Modifier
                         .size(52.dp)
-                        .clip(CircleShape)
+                        .clip(avatarShape)
                         .background(MaterialTheme.colorScheme.outline),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -450,9 +452,9 @@ private fun DiscordAccountCard(
                         .align(Alignment.BottomEnd)
                         // Discord rings the dot in the card's own colour so it
                         // reads as punched out of the avatar rather than on it.
-                        .border(2.5.dp, cardColor, CircleShape)
+                        .border(2.5.dp, cardColor, avatarShape)
                         .padding(2.5.dp)
-                        .clip(CircleShape)
+                        .clip(avatarShape)
                         .background(
                             when (status) {
                                 DiscordPresenceStatus.IDLE -> MaterialTheme.colorScheme.tertiary
@@ -503,11 +505,16 @@ private fun NoticeCard(text: String, onDismiss: () -> Unit) {
             // the rhythm of the groups either side of it.
             .padding(start = GROUP_INSET, end = GROUP_INSET, top = 26.dp),
     ) {
+        val groupShape = GroupShape
+        val isAmoled = LocalIsAmoled.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(GroupShape)
+                .clip(groupShape)
                 .background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(
+                    if (isAmoled) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, groupShape) else Modifier,
+                )
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
         ) {
             Text(
@@ -521,7 +528,7 @@ private fun NoticeCard(text: String, onDismiss: () -> Unit) {
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .align(Alignment.End)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(adaptiveShape(8.dp))
                     .clickable(onClick = onDismiss)
                     .padding(horizontal = 8.dp, vertical = 10.dp),
             )
@@ -565,7 +572,7 @@ private fun RichPresencePreview(
         Spacer(Modifier.height(12.dp))
 
         Row(verticalAlignment = Alignment.Top) {
-            val artShape = RoundedCornerShape(6.dp)
+            val artShape = adaptiveShape(6.dp)
             if (song?.thumbnailUrl != null) {
                 AsyncImage(
                     model = song.artworkAt(CARD_ART_PX),
@@ -656,7 +663,7 @@ private fun PresenceButton(label: String, enabled: Boolean, onClick: () -> Unit)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(adaptiveShape(8.dp))
             .background(MaterialTheme.colorScheme.outline.copy(alpha = if (enabled) 0.9f else 0.4f))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 9.dp),
@@ -691,7 +698,7 @@ private fun ProgressLine(positionMs: Long, durationMs: Long) {
             Modifier
                 .fillMaxWidth()
                 .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(adaptiveShape(2.dp))
                 .background(MaterialTheme.colorScheme.outline),
         ) {
             Box(

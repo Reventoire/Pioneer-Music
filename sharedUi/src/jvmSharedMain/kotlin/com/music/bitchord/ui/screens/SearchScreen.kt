@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.music.bitchord.ui.components.PillSegmentedControl
 import com.music.bitchord.ui.components.longPressMenuClickable
@@ -60,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,6 +80,8 @@ import com.music.bitchord.data.model.playingRowMatcher
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.SearchHistoryEntity
 import com.music.bitchord.data.model.EntityType
+import com.music.bitchord.ui.InkSurfaceSlot
+import com.music.bitchord.ui.LocalInkSurfaceDecorator
 import com.music.bitchord.ui.components.MessageState
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.components.RowMoreButton
@@ -87,6 +91,11 @@ import com.music.bitchord.ui.components.SongRow
 import com.music.bitchord.ui.components.SearchPlayingBars
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.songListSkeleton
+import com.music.bitchord.ui.theme.LocalDuotoneTheme
+import com.music.bitchord.ui.theme.adaptiveCircleShape
+import com.music.bitchord.ui.theme.adaptivePillShape
+import com.music.bitchord.ui.theme.adaptiveShape
+import com.music.bitchord.ui.theme.drawDitherFill
 import java.util.Locale
 
 @Composable
@@ -536,7 +545,18 @@ private fun TopResultCard(
                 model = song.thumbnailUrl?.artworkAt(ROW_ART_PX),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.trackArtSize(72.dp, song.isVideo).clip(RoundedCornerShape(10.dp)),
+                modifier = Modifier
+                    .trackArtSize(72.dp, song.isVideo)
+                    .clip(adaptiveShape(10.dp))
+                    .then(
+                        LocalInkSurfaceDecorator.current.decorate(
+                            slot = InkSurfaceSlot.COVER,
+                            revealKey = null,
+                            isLoaded = true,
+                            primaryColorArgb = null,
+                            backgroundColorArgb = null,
+                        ),
+                    ),
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -563,23 +583,73 @@ private fun TopResultCard(
             )
         }
         Spacer(Modifier.height(12.dp))
+        val duotone = LocalDuotoneTheme.current
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
+            SearchDitherButton(
+                label = stringResource(Res.string.play),
+                icon = Icons.Rounded.PlayArrow,
+                filled = true,
+                duotonePrimary = duotone.primary,
+                duotoneBackground = duotone.background,
                 onClick = onPlay,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-            ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(Res.string.play))
-            }
-            OutlinedButton(
+            )
+            SearchDitherButton(
+                label = stringResource(Res.string.playlist_action),
+                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                filled = false,
+                duotonePrimary = duotone.primary,
+                duotoneBackground = duotone.background,
                 onClick = onPlaylist,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(Res.string.playlist_action))
-            }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchDitherButton(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    filled: Boolean,
+    duotonePrimary: Color,
+    duotoneBackground: Color,
+    onClick: () -> Unit,
+) {
+    val shape = adaptivePillShape()
+    val shadowDepth = 3.dp
+    val faceFill = if (filled) duotonePrimary else duotoneBackground
+    val contentTint = if (filled) duotoneBackground else duotonePrimary
+    Box {
+        Box(
+            Modifier
+                .matchParentSize()
+                .padding(start = shadowDepth, top = shadowDepth)
+                .clip(shape)
+                .drawBehind {
+                    drawDitherFill(
+                        inkColor = duotonePrimary,
+                        paperColor = duotoneBackground,
+                        tone = 0.55f,
+                        cellSize = 2.dp,
+                    )
+                },
+        )
+        Row(
+            modifier = Modifier
+                .padding(end = shadowDepth, bottom = shadowDepth)
+                .clip(shape)
+                .background(faceFill)
+                .border(1.5.dp, duotonePrimary, shape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = contentTint, modifier = Modifier.size(18.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentTint,
+            )
         }
     }
 }
@@ -766,6 +836,7 @@ private fun TypeaheadSongRow(
                 .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val artShape = adaptiveShape(8.dp)
             Box(Modifier.trackArtSize(52.dp, song.isVideo)) {
                 AsyncImage(
                     model = song.artworkAt(ROW_ART_PX),
@@ -773,9 +844,18 @@ private fun TypeaheadSongRow(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .matchParentSize()
-                        .clip(RoundedCornerShape(8.dp))
-                        .thumbnailBorder(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .clip(artShape)
+                        .thumbnailBorder(artShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .then(
+                            LocalInkSurfaceDecorator.current.decorate(
+                                slot = InkSurfaceSlot.COVER,
+                                revealKey = null,
+                                isLoaded = true,
+                                primaryColorArgb = null,
+                                backgroundColorArgb = null,
+                            ),
+                        ),
                 )
                 if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
             }
@@ -829,12 +909,13 @@ private fun LazyListScope.recentSearches(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f),
             )
+            val duotone = LocalDuotoneTheme.current
             Text(
                 text = stringResource(Res.string.clear),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(percent = 50))
+                    .clip(adaptivePillShape())
                     .clickable(onClick = onClear)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
@@ -877,12 +958,13 @@ private fun LazyListScope.recentAddonSearches(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.weight(1f),
             )
+            val duotone = LocalDuotoneTheme.current
             Text(
                 text = stringResource(Res.string.clear),
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
+                color = if (duotone.isCustomTheme) duotone.primary else MaterialTheme.colorScheme.primary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(percent = 50))
+                    .clip(adaptivePillShape())
                     .clickable(onClick = onClear)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             )
@@ -962,15 +1044,25 @@ private fun RecentSearchEntityRow(
                 .padding(start = PAGE_GUTTER, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val artShape = adaptiveShape(8.dp)
             Box(Modifier.size(52.dp)) {
                 AsyncImage(
                     model = entity.artworkUrl,
                     contentDescription = null,
                     modifier = Modifier
                         .size(52.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .thumbnailBorder(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .clip(artShape)
+                        .thumbnailBorder(artShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .then(
+                            LocalInkSurfaceDecorator.current.decorate(
+                                slot = InkSurfaceSlot.COVER,
+                                revealKey = null,
+                                isLoaded = true,
+                                primaryColorArgb = null,
+                                backgroundColorArgb = null,
+                            ),
+                        ),
                 )
                 if (isCurrent && isPlaying) {
                     SearchPlayingBars(Modifier.align(Alignment.Center))
@@ -997,7 +1089,7 @@ private fun RecentSearchEntityRow(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(CircleShape)
+                    .clip(adaptiveCircleShape())
                     .clickable(onClick = onRemove),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1027,20 +1119,24 @@ private fun BrowseRow(item: BrowseItem, onClick: () -> Unit, onLongPress: (() ->
             .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val artShape = if (item.type == BrowseType.ARTIST) adaptiveCircleShape() else adaptiveShape(8.dp)
         AsyncImage(
             model = item.thumbnailUrl.artworkAt(ROW_ART_PX),
             contentDescription = null,
             modifier = Modifier
                 .size(52.dp)
-                .clip(
-                    if (item.type == BrowseType.ARTIST) CircleShape
-                    else RoundedCornerShape(8.dp),
-                )
-                .thumbnailBorder(
-                    if (item.type == BrowseType.ARTIST) CircleShape
-                    else RoundedCornerShape(8.dp),
-                )
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .clip(artShape)
+                .thumbnailBorder(artShape)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(
+                    LocalInkSurfaceDecorator.current.decorate(
+                        slot = InkSurfaceSlot.COVER,
+                        revealKey = null,
+                        isLoaded = true,
+                        primaryColorArgb = null,
+                        backgroundColorArgb = null,
+                    ),
+                ),
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
